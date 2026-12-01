@@ -3,7 +3,7 @@
 # Runtime dependencies
 
 # Environment configuration
-python-dotenv==1.2.3
+python-dotenv==1.2.4
 
 # HTTP communication
 requests==2.34.2
