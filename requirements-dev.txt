@@ -1,0 +1,12 @@
+
+# Shore IT Onboarding
+# Development and testing dependencies
+
+# Include runtime dependencies
+-r requirements.txt
+
+# Automated testing
+pytest==9.1.1
+
+# Code quality and linting
+ruff==0.17.6

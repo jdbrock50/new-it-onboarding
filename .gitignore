@@ -1,3 +1,4 @@
+
 # Python
 __pycache__/
 *.py[cod]
@@ -13,6 +14,11 @@ htmlcov/
 .venv/
 venv/
 env/
+
+# Python build artifacts
+build/
+dist/
+*.egg-info/
 
 # Environment variables / secrets
 .env
@@ -44,17 +50,20 @@ Thumbs.db
 desktop.ini
 .DS_Store
 
-# Generated output
+# Generated logs, output, and reports
 logs/*
 output/*
+reports/*
 
 # Preserve empty directories
 !logs/.gitkeep
 !output/.gitkeep
+!reports/.gitkeep
 
 # Employee onboarding data (contains personal information)
 data/*.csv
 data/*.json
+data/*.jsonl
 data/*.db
 data/*.sqlite
 data/*.sqlite3
@@ -66,7 +75,6 @@ data/*.sqlite3
 *.tmp
 *.temp
 ~*
-data/*.jsonl
 
 # Pytest temporary test directories
 .pytest_*_temp/
@@ -75,5 +83,6 @@ data/*.jsonl
 # Development backups
 backups/
 *.backup.py
+
 # Local Git configuration backups
 .gitignore-old
