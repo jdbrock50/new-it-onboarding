@@ -13,7 +13,7 @@ def _report():
 
 def test_priority_prompt_passed_to_engine(monkeypatch, capsys):
     builder = Mock(return_value=_report())
-    monkeypatch.setattr(console, "load_onboarding_history", lambda: [])
+    monkeypatch.setattr(console, "load_onboarding_history", list)
     monkeypatch.setattr(console, "build_overdue_alerts", builder)
     answers = iter(["Adult", "Peabody", " High "])
     monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
@@ -24,7 +24,7 @@ def test_priority_prompt_passed_to_engine(monkeypatch, capsys):
 
 def test_blank_priority_means_all(monkeypatch, capsys):
     builder = Mock(return_value=_report())
-    monkeypatch.setattr(console, "load_onboarding_history", lambda: [])
+    monkeypatch.setattr(console, "load_onboarding_history", list)
     monkeypatch.setattr(console, "build_overdue_alerts", builder)
     monkeypatch.setattr("builtins.input", lambda prompt="": "")
     console.view_overdue_onboarding_alerts()

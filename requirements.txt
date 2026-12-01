@@ -1,3 +1,14 @@
-python-dotenv
-requests
-pytest
+
+# Shore IT Onboarding
+# Runtime dependencies
+
+# Environment configuration
+python-dotenv==1.2.3
+
+# HTTP communication
+requests==2.34.2
+httplib2==0.32.1
+
+# Google Workspace integration
+google-api-python-client==2.202.0
+google-auth==2.62.2

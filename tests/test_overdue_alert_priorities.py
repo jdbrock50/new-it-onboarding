@@ -2,12 +2,10 @@
 
 from copy import deepcopy
 from datetime import date, timedelta
-from unittest.mock import Mock
 
 import pytest
 
 from src import overdue_alerts
-
 
 TODAY = date(2026, 11, 3)
 

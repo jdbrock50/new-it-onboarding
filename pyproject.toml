@@ -1,8 +1,16 @@
+
 [project]
-name = "python-project"
+name = "shore-it-onboarding"
 version = "0.1.0"
-description = "Python automation project"
+description = "IT employee onboarding, Google Workspace integration, task management, auditing, and reporting."
 requires-python = ">=3.12"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]

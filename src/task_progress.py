@@ -31,7 +31,7 @@ def load_task_progress(path: Path | None = None) -> dict[str, Any]:
     with target.open("r", encoding="utf-8") as handle:
         data = json.load(handle)
     if not isinstance(data, dict):
-        raise ValueError("Task progress file must contain a JSON object.")
+        raise TypeError("Task progress file must contain a JSON object.")
     return data
 
 
@@ -69,10 +69,10 @@ def set_task_completed(
     data = load_task_progress(path)
     onboarding = data.setdefault(onboarding_id, {})
     if not isinstance(onboarding, dict):
-        raise ValueError("Invalid onboarding progress entry")
+        raise TypeError("Invalid onboarding progress entry")
     tasks = onboarding.setdefault("tasks", {})
     if not isinstance(tasks, dict):
-        raise ValueError("Invalid task progress entry")
+        raise TypeError("Invalid task progress entry")
     tasks[task_id(task)] = {
         "completed": completed,
         "updated_at": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -88,10 +88,10 @@ def apply_task_progress(
     """Apply saved completion states to generated tasks in place."""
     onboarding = load_task_progress(path).get(onboarding_id, {})
     if not isinstance(onboarding, dict):
-        raise ValueError("Invalid onboarding progress entry")
+        raise TypeError("Invalid onboarding progress entry")
     saved_tasks = onboarding.get("tasks", {})
     if not isinstance(saved_tasks, dict):
-        raise ValueError("Invalid task progress entry")
+        raise TypeError("Invalid task progress entry")
     for task in tasks:
         entry = saved_tasks.get(task_id(task))
         if isinstance(entry, dict) and isinstance(entry.get("completed"), bool):

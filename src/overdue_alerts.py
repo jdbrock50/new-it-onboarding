@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -52,7 +52,7 @@ def build_overdue_alerts(
     elif selected_priority not in {level.casefold() for level in PRIORITY_LEVELS}:
         raise ValueError("priority must be All, Critical, High, Medium, or Low")
 
-    reference_date = today if today is not None else date.today()
+    reference_date = today if today is not None else datetime.now().astimezone().date()
     selected_records = [
         record for record in records
         if _matches_filter(record.get("program"), program)

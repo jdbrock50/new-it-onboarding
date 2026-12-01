@@ -19,7 +19,8 @@ def test_menu_displays_group_review_and_new_exit(capsys):
     assert "13. Review Google Workspace Group Recommendations" in output
     assert "14. View Group Approval Reporting Dashboard" in output
     assert "15. Export Group Approval Report to CSV" in output
-    assert "16. Exit" in output
+    assert "16. Reporting Dashboard" in output
+    assert "17. Exit" in output
     assert "14. Exit" not in output
 
 
@@ -1443,7 +1444,9 @@ def test_console_restores_completed_review_from_real_audit(
     """Completed review status and final decisions survive audit restoration."""
     from src import audit
     from src.group_approval import (
-        GroupDecision, complete_group_approval_review, record_group_decision,
+        GroupDecision,
+        complete_group_approval_review,
+        record_group_decision,
     )
 
     record = _setup_real_audit_console(monkeypatch)
@@ -1631,7 +1634,9 @@ def test_console_completion_persists_real_audit_event(
     """Complete through the console and restore through the real local audit service."""
     from src import audit
     from src.group_approval import (
-        GroupDecision, record_group_decision, restore_group_approval_review,
+        GroupDecision,
+        record_group_decision,
+        restore_group_approval_review,
     )
 
     record = _setup_real_audit_console(monkeypatch)
@@ -1813,7 +1818,9 @@ def test_console_reopening_persists_real_audit_event(
     """Reopening via console persists an event and keeps the final decisions."""
     from src import audit
     from src.group_approval import (
-        GroupDecision, complete_group_approval_review, record_group_decision,
+        GroupDecision,
+        complete_group_approval_review,
+        record_group_decision,
         restore_group_approval_review,
     )
 

@@ -5,11 +5,10 @@ from datetime import date
 
 import pytest
 
-from src.overdue_alerts import build_overdue_alerts
 from src.onboarding import generate_onboarding_tasks
+from src.overdue_alerts import build_overdue_alerts
 from src.progress_dashboard import _employee_from_record
 from src.task_progress import set_task_completed
-
 
 TODAY = date(2026, 11, 3)
 

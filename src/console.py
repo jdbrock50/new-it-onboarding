@@ -12,6 +12,7 @@ from src.audit_filters import filter_audit_events
 from src.audit_summary import summarize_audit_events
 from src.checklist import create_checklist
 from src.config import GOOGLE_DOMAIN
+from src.console_reporting_dashboard import run_reporting_dashboard
 from src.employee import Employee
 from src.google_workspace import (
     get_workspace_group_usernames,
@@ -94,7 +95,8 @@ def display_menu() -> None:
     print("13. Review Google Workspace Group Recommendations")
     print("14. View Group Approval Reporting Dashboard")
     print("15. Export Group Approval Report to CSV")
-    print("16. Exit")
+    print("16. Reporting Dashboard")
+    print("17. Exit")
     print()
 
 
@@ -1573,13 +1575,15 @@ def run_console() -> None:
         elif selection == "15":
             export_group_approval_reporting_csv()
         elif selection == "16":
+            run_reporting_dashboard()
+        elif selection == "17":
             print()
             print("Exiting Shore IT Onboarding.")
             print()
             break
         else:
             print()
-            print("Invalid selection. Please choose 1 through 16.")
+            print("Invalid selection. Please choose 1 through 17.")
 
         if selection in {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15"}:
             print()
