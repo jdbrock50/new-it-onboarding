@@ -23,7 +23,8 @@ def test_menu_displays_csv_export_and_exit(capsys):
     output = capsys.readouterr().out
     assert "14. View Group Approval Reporting Dashboard" in output
     assert "15. Export Group Approval Report to CSV" in output
-    assert "16. Exit" in output
+    assert "16. Reporting Dashboard" in output
+    assert "17. Exit" in output
 
 
 def test_export_creates_reports_directory_and_calls_service(tmp_path, monkeypatch, capsys):
@@ -112,12 +113,12 @@ def test_directory_creation_failure_is_handled(tmp_path, monkeypatch, capsys):
     assert "Unable to export group approval report (FileExistsError)." in capsys.readouterr().out
 
 
-def test_menu_option_15_dispatches_and_16_exits_without_extra_pause(capsys):
+def test_menu_option_15_dispatches_and_17_exits_without_extra_pause(capsys):
     with (
         patch.object(console, "display_header"),
         patch.object(console, "display_menu"),
         patch.object(console, "export_group_approval_reporting_csv") as exporter,
-        patch("builtins.input", side_effect=["15", "", "16"]) as prompt,
+        patch("builtins.input", side_effect=["15", "", "17"]) as prompt,
     ):
         console.run_console()
     exporter.assert_called_once_with()
@@ -125,12 +126,12 @@ def test_menu_option_15_dispatches_and_16_exits_without_extra_pause(capsys):
     assert "Exiting Shore IT Onboarding." in capsys.readouterr().out
 
 
-def test_menu_option_16_exits_without_export():
+def test_menu_option_17_exits_without_export():
     with (
         patch.object(console, "display_header"),
         patch.object(console, "display_menu"),
         patch.object(console, "export_group_approval_reporting_csv") as exporter,
-        patch("builtins.input", return_value="16") as prompt,
+        patch("builtins.input", return_value="17") as prompt,
     ):
         console.run_console()
     exporter.assert_not_called()

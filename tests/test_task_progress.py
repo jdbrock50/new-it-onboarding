@@ -80,5 +80,39 @@ def test_invalid_completion_rejected(tmp_path):
 def test_invalid_json_shape_rejected(tmp_path):
     path = tmp_path / "progress.json"
     path.write_text("[]", encoding="utf-8")
-    with pytest.raises(ValueError, match="JSON object"):
+    with pytest.raises(TypeError, match="JSON object"):
         load_task_progress(path)
+
+
+@pytest.mark.parametrize(
+    ("data", "message"),
+    [
+        ({"onboarding-1": []}, "Invalid onboarding progress entry"),
+        ({"onboarding-1": {"tasks": []}}, "Invalid task progress entry"),
+    ],
+)
+def test_invalid_saved_entries_rejected_on_read(tmp_path, data, message):
+    path = tmp_path / "progress.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    original = path.read_bytes()
+    tasks = make_tasks()
+    with pytest.raises(TypeError, match=message):
+        apply_task_progress("onboarding-1", tasks, path)
+    assert path.read_bytes() == original
+    assert not any(task.completed for task in tasks)
+
+
+@pytest.mark.parametrize(
+    ("data", "message"),
+    [
+        ({"onboarding-1": []}, "Invalid onboarding progress entry"),
+        ({"onboarding-1": {"tasks": []}}, "Invalid task progress entry"),
+    ],
+)
+def test_invalid_saved_entries_rejected_on_write(tmp_path, data, message):
+    path = tmp_path / "progress.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    original = path.read_bytes()
+    with pytest.raises(TypeError, match=message):
+        set_task_completed("onboarding-1", make_tasks()[0], True, path)
+    assert path.read_bytes() == original

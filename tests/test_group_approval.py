@@ -10,12 +10,12 @@ from src.group_approval import (
     GroupApprovalError,
     GroupDecision,
     GroupReviewStatus,
+    complete_group_approval_review,
     create_group_approval_review,
     record_group_decision,
-    start_group_approval_review,
-    restore_group_approval_review,
-    complete_group_approval_review,
     reopen_group_approval_review,
+    restore_group_approval_review,
+    start_group_approval_review,
 )
 from src.group_catalog import GroupPolicy
 from src.group_recommendations import (

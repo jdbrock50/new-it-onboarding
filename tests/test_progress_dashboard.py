@@ -1,11 +1,9 @@
 """Tests for the read-only onboarding progress dashboard."""
 
 from copy import deepcopy
-from pathlib import Path
 
-from src.progress_dashboard import build_progress_dashboard
 from src.onboarding import generate_onboarding_tasks
-from src.progress_dashboard import _employee_from_record
+from src.progress_dashboard import _employee_from_record, build_progress_dashboard
 from src.task_progress import set_task_completed
 
 
