@@ -10,5 +10,5 @@ requests==2.34.2
 httplib2==0.32.1
 
 # Google Workspace integration
-google-api-python-client==2.202.0
+google-api-python-client==2.203.0
 google-auth==2.63.1
