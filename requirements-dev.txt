@@ -1,4 +1,3 @@
-
 # Shore IT Onboarding
 # Development and testing dependencies
 
@@ -7,6 +6,10 @@
 
 # Automated testing
 pytest==9.2.0
+
+# Automated code coverage
+pytest-cov==7.1.0
+coverage==7.18.0
 
 # Code quality and linting
 ruff==0.17.6

@@ -1,4 +1,3 @@
-
 [project]
 name = "shore-it-onboarding"
 version = "0.1.0"
@@ -7,6 +6,23 @@ requires-python = ">=3.12"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.coverage.run]
+branch = true
+source = ["src"]
+relative_files = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+precision = 2
+
+[tool.coverage.html]
+directory = "htmlcov"
+title = "Shore IT Onboarding - Code Coverage Report"
+
+[tool.coverage.xml]
+output = "output/coverage.xml"
 
 [tool.ruff]
 target-version = "py312"
