@@ -67,11 +67,15 @@ class TestApplicationEntryPoint(TestCase):
         file_handler, stream_handler = handlers
 
         self.assertIsInstance(file_handler, logging.FileHandler)
-        self.assertEqual(
-            file_handler.baseFilename, str(self.log_file.resolve())
+        self.assertTrue(self.log_file.is_file())
+        # Windows may represent the same file by its 8.3 short path or
+        # its expanded long path. Compare file identity, not path spelling.
+        self.assertTrue(
+            Path(file_handler.baseFilename).samefile(self.log_file),
+            f"Log handler targets {file_handler.baseFilename}, "
+            f"expected {self.log_file}",
         )
         self.assertIs(type(stream_handler), logging.StreamHandler)
-        self.assertTrue(self.log_file.is_file())
         return file_handler
 
     def test_configure_logging_creates_directory_and_log_file(self):
