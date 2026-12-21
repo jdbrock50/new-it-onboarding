@@ -1,0 +1,152 @@
+# Changelog
+
+All notable changes to Shore IT Onboarding are documented here. Entries describe
+user-visible functionality, reliability improvements, maintenance work, and
+documentation changes rather than reproducing every Git commit.
+
+The project metadata currently specifies version `0.1.0`. No release tag had
+been created when the December 21, 2026 documentation effort began. The entries
+below therefore describe unreleased development work, not a published release.
+Earlier functionality is summarized as a development baseline because its
+individual introduction dates have not been reconstructed.
+
+## [Unreleased]
+
+### Added
+
+- Comprehensive project documentation covering installation and upgrades,
+  configuration, Google Workspace read-only authentication, console operation,
+  security and privacy, application architecture, and troubleshooting.
+- A tracked testing and coverage assessment with the original measurement,
+  final per-module results, remaining branch paths, reproduction commands,
+  and the cross-platform CI and merge validation record.
+- Development dependencies for statement and branch coverage measurement:
+  `pytest-cov` and `coverage`, with pinned versions in
+  `requirements-dev.txt`.
+- Automated regression tests for the application's entry point, employee
+  input validation, history and status management, username resolution,
+  Google Workspace integration, checklist generation, task progress,
+  group policy and approval integrity, audit reporting, dashboard reliability,
+  and all main menu navigation routes.
+- A minimum 99% combined statement and branch coverage gate for each
+  Windows and Ubuntu CI matrix job using Python 3.12 and 3.13.
+- XML and JSON coverage report artifacts with a 14-day CI retention period.
+
+### Changed
+
+- Replaced the placeholder README with an application overview, setup and
+  launch instructions, menu reference, operational boundaries, and development
+  validation commands.
+- Configured coverage measurement in `pyproject.toml` for the active
+  `src` package, including branch coverage and relative source paths.
+- Extended the existing CI test step to enforce combined coverage, treat
+  warnings as errors, and report skips. Dependency consistency and Ruff linting
+  remain part of the workflow.
+- Replaced the application entry-point placeholder test with meaningful startup,
+  logging, shutdown, and failure-path tests.
+- Documented the distinction between local approval records and externally
+  authorized provisioning actions, as well as the limitations of local storage
+  and audit records.
+
+### Fixed
+
+- Corrected Windows CI logging tests to compare existing log files by file
+  identity rather than lexical path equality. Short and expanded Windows path
+  representations can refer to the same file. This was a test-only correction;
+  production logging behavior was not changed.
+
+### Removed
+
+- Removed the obsolete `src/console_group_approval_reporting.py` module.
+  The active group approval reporting workflows remain available through the
+  current console and reporting modules.
+
+### Development validation
+
+The production-readiness milestone was merged through
+[PR #21](https://github.com/jdbrock50/new-it-onboarding/pull/21) on December
+21, 2026. It was validated locally and in all four CI matrix combinations.
+
+| Metric | December 18 baseline | December 21 verified checkpoint |
+| --- | ---: | ---: |
+| Passing tests | 697 | 893 |
+| Skipped tests (local) | 2 | 2 |
+| Passing subtests (reported separately) | Not reported | 225 |
+| Statement coverage | 82.08% | 100.00% |
+| Branch coverage | 80.50% | 99.48% |
+| Combined statement and branch coverage | 81.71% | 99.88% |
+
+All 2,494 measured statements were covered. Four of the 764 branch
+opportunities remained uncovered. The two local test skips were caused by
+unavailable symbolic-link support. The corrected PR passed the four CI jobs,
+and the local post-merge run reproduced the final coverage result with no
+test failures.
+
+- Final coverage checkpoint: `a26d660`.
+- Coverage gate and artifact configuration: `260b87e`.
+- Windows CI correction and validated PR head: `e658ad4`.
+- Production-readiness merge on main: `a2f5615`.
+
+See [Testing and Coverage Assessment](docs/testing-coverage.md) for the full
+measurement, historical limitations, and reproduction procedure. These
+numbers describe the recorded milestone and are not a live CI status.
+
+### Established development functionality
+
+The following capabilities were already present by the production-readiness
+checkpoint. They are recorded here for a future initial release, not as claims
+that all of them were introduced by PR #21.
+
+- **Employee onboarding:** interactive employee intake, device selection,
+  review and confirmation, local history, and onboarding lifecycle status
+  management.
+- **Identity:** proposed usernames using configured naming and collision rules,
+  local username reservations, and read-only Google Workspace user and group
+  address and alias checks.
+- **Directory verification:** connection diagnostics, explicit handling of
+  incomplete username verification, and recorded administrator overrides.
+- **Checklists and tasks:** policy-driven device and general IT checklists,
+  persistent task completion, onboarding progress summaries, and prioritized
+  overdue alerts.
+- **Group recommendations:** local policy catalog, program and role-based
+  access recommendations, and manual review requirements.
+- **Group approval reviews:** recorded approvals, rejections and deferrals,
+  completion and reopening, and reconstruction of local review state from
+  audit history.
+- **Audit reporting:** structured audit events, filtering, summary statistics,
+  and CSV exports of audit data and group approval reports.
+- **Reporting dashboard:** discovery, filtering, categorization, and viewing
+  of metadata for existing generated reports without changing those reports.
+- **Local architecture:** CSV history, JSON task progress, JSON Lines audit
+  records, text checklists, CSV reports, and application logging.
+
+Google Workspace operations are read-only. The application does not create
+accounts, assign group memberships, enroll devices, or grant permissions.
+See the [User and Administrator Guide](docs/user-guide.md) for operator
+workflows and [Security and Privacy Guide](docs/security.md) for safeguards
+and limitations.
+
+## Maintaining this changelog
+
+- Add significant changes under `Unreleased` in the appropriate category:
+  Added, Changed, Deprecated, Removed, Fixed, or Security.
+- Separate completed improvements from proposed work. Mention migrations,
+  compatibility changes, and known limitations when they affect upgrades
+  or operation.
+- Document security fixes without publishing secrets, live employee records,
+  credentials, or unnecessary internal operational details.
+- Before publishing a release, verify the version in `pyproject.toml`,
+  record the tested revision, review the relevant CI results, and complete
+  the applicable deployment and security acceptance checks.
+- When an actual release is approved, move its entries into a dated
+  version section, leave a new Unreleased section for later changes, and
+  associate the section with the matching Git tag. Use a version and date
+  that reflect the actual release.
+- Preserve historical entries and their references after releasing new
+  versions. Coverage and test results should be linked to the revision
+  they describe.
+
+This changelog does not create a Git tag, publish a release, or certify
+deployment readiness. Remaining operational and security hardening work
+is documented in the [Security and Privacy Guide](docs/security.md)
+and [Application Architecture](docs/architecture.md).
