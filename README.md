@@ -19,6 +19,21 @@ A Python command-line application for planning, tracking, and auditing employee 
 | Group approval workflow | Record approval, rejection, deferral, completion, and reopening of recommendation reviews; restore review state from audit events. |
 | Audit and reporting | Record structured audit events, view and filter records, export CSV reports, and inspect existing report metadata through a read-only reporting dashboard. |
 
+## Documentation
+
+Start with this README for an overview and quick start. The following guides provide detailed procedures and technical reference material.
+
+| Document | Use it to |
+| --- | --- |
+| [Installation Guide](docs/installation.md) | Install, upgrade, validate, and configure a local Python environment on Windows or Ubuntu. |
+| [Configuration Guide](docs/configuration.md) | Review organization-specific settings and configure authorized, read-only Google Workspace directory access. |
+| [User and Administrator Guide](docs/user-guide.md) | Follow the console workflows for creating onboardings, managing tasks, reviewing access recommendations, and exporting reports. |
+| [Security and Privacy Guide](docs/security.md) | Understand security controls, credential and employee-data handling, operational limitations, and deployment acceptance checks. |
+| [Application Architecture](docs/architecture.md) | Understand module responsibilities, data flows, persistence, workflow boundaries, and the architecture roadmap. |
+| [Troubleshooting Guide](docs/troubleshooting.md) | Diagnose setup, directory, data integrity, reporting, Git, testing, and CI issues and follow safe recovery procedures. |
+| [Testing and Coverage Assessment](docs/testing-coverage.md) | Review the verified testing baseline, cross-platform CI results, remaining branch paths, and reproduction instructions. |
+| [CHANGELOG](CHANGELOG.md) | Track notable development changes, validation checkpoints, and future versioned releases. |
+
 ## Requirements
 
 - Python 3.12 or later; Python 3.12 and 3.13 are covered by the CI matrix.
@@ -238,6 +253,7 @@ new-it-onboarding/
   requirements.txt       Runtime dependencies
   requirements-dev.txt   Development and testing dependencies
   README.md              Project overview
+  CHANGELOG.md           Notable changes and release history
 ```
 
 ### Application components
