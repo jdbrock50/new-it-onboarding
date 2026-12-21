@@ -2,15 +2,21 @@
 
 - **Project:** Shore IT Onboarding
 - **Assessment date:** December 21, 2026
-- **Development branch:** `feature/production-readiness`
+- **Original assessment branch:** `feature/production-readiness` (merged)
 - **Coverage checkpoint:** `a26d660d7c4feced1ac3c9ae72e77603529f9860`
-- **Assessment status:** Local regression validation complete; cross-platform CI validation pending.
+- **CI coverage enforcement:** `260b87e`
+- **Validated pull request head:** `e658ad4`
+- **Merged main checkpoint:** `a2f5615`
+- **Assessment status:** Local regression, four CI matrix jobs, and local post-merge validation passed.
 
 ## Purpose and scope
 
 This document records the testing milestone completed during production readiness.
 It describes the measured coverage, the scope of the regression suite, the remaining
-defensive branch paths, and how to reproduce and retain the results.
+defensive branch paths, and how to reproduce and retain the results. It also
+records the initial Windows CI failure, the successful correction, and the
+post-merge verification. These are historical checkpoints, not a continuously
+updated statement about the current repository or deployment.
 
 The initial baseline was collected on December 18, 2026, after the obsolete tracked
 console module was removed. Both the original baseline and final measurement cover
@@ -19,7 +25,7 @@ same 2,494 executable statements and 764 branch opportunities.
 
 ## Measured results
 
-| Metric | Original baseline | Final checkpoint |
+| Metric | December 18 baseline | December 21 coverage checkpoint |
 | --- | ---: | ---: |
 | Tests passed | 697 | 893 |
 | Tests skipped | 2 | 2 |
@@ -41,9 +47,18 @@ gained 196 passing test cases (net of replacing an existing placeholder test).
 Subtests are reported separately: they are not added to or counted as additional
 collected test cases in the table.
 
-The final full suite completed locally in 6.84 seconds. Execution time will vary
-by machine and runner. Dependency consistency and Ruff lint validation both
-passed, and pytest was executed with warnings treated as errors.
+The final coverage-checkpoint suite completed locally in 6.84 seconds.
+Dependency consistency and Ruff lint validation both passed. The subsequent
+enforced local run used warnings as errors and passed the 99% combined
+coverage gate.
+
+The local post-merge run on `main` at `a2f5615` independently reproduced
+the same test counts and coverage totals: 893 passed, two skipped, 225 passing
+subtests, zero missed statements, four missed branch opportunities, and 99.88%
+combined coverage. That run completed in 7.27 seconds and passed the 99% gate.
+A statement-to-branch coverage comparison is meaningful here because the
+same source set and coverage denominator were measured. Execution time
+will vary by machine and runner.
 
 ### Environment
 
@@ -55,9 +70,64 @@ The final measurement was reported by pytest on Windows with:
 - coverage 7.18.0, configured for statement and branch measurement
 - The project's pinned development and runtime requirements
 
-The repository's existing CI matrix uses Windows and Ubuntu and Python 3.12
-and 3.13. The new testing milestone must still pass that matrix. The results in
-this document do not represent fresh cross-platform CI executions.
+The local measurements in the table are distinct from CI matrix results.
+The successful cross-platform validation is documented in the following
+section. Exact per-job test counts, coverage percentages, and execution times
+are not reproduced here because the corresponding job logs are not included
+in this tracked assessment.
+
+## Cross-platform CI and merge validation
+
+[Pull request #21](https://github.com/jdbrock50/new-it-onboarding/pull/21)
+merged the production-readiness changes into `main` on December 21, 2026.
+
+| CI matrix combination | Result at corrected pull request head |
+| --- | --- |
+| Ubuntu / Python 3.12 | Passed |
+| Ubuntu / Python 3.13 | Passed |
+| Windows / Python 3.12 | Passed |
+| Windows / Python 3.13 | Passed |
+
+All four jobs passed the dependency, lint, test, and minimum combined
+coverage checks after the Windows correction. Artifact availability was
+confirmed during the pull request review. The successful
+[CI workflow run](https://github.com/jdbrock50/new-it-onboarding/actions/runs/50832860024)
+is the historical record associated with that review. Coverage artifacts have
+limited retention, so they may no longer be downloadable when this document
+is read.
+
+### Windows CI compatibility correction
+
+The initial pull request run exposed an environment-dependent assertion in
+`tests/test_main.py`: Windows temporary paths representing the same log file
+could use different short and expanded directory names. String or lexical path
+comparison therefore rejected equivalent file identities. The failure was in
+the test assertion, not the application's logging functionality or its
+coverage threshold.
+
+Commit `e658ad4` changed the relevant tests to compare the identity of the
+existing log file using `Path.samefile()`. The ten targeted entry-point tests
+passed with 100% statement and branch coverage of `src/main.py`. The full
+local suite then passed with 99.88% combined coverage before the correction was
+pushed. All four CI matrix jobs subsequently passed. The correction changed
+only `tests/test_main.py`; it did not alter production logging code or lower
+the coverage requirement.
+
+### Checkpoint history
+
+| Checkpoint | Evidence |
+| --- | --- |
+| December 18 baseline | 697 passing tests and 81.71% combined coverage |
+| `a26d660` | 100% statement coverage and 99.88% combined coverage; checkpoint reports preserved |
+| `90d886b` | Initial tracked coverage assessment |
+| `260b87e` | CI gate set to 99% combined coverage; XML and JSON artifacts configured |
+| `e658ad4` | Windows test compatibility fix; successful four-job CI review |
+| `a2f5615` | PR #21 merged; local post-merge regression and coverage gate passed |
+
+The local `main` branch was synchronized to `origin/main` after merging,
+and the fully merged feature branch was removed. The assessment is complete
+for this tested revision; the same checks must be repeated for future
+production code or dependency changes.
 
 ## Per-module combined coverage
 
@@ -143,8 +213,10 @@ The final Windows run reported:
 
 These existing skips are environmental, not test failures. They remain visible
 in the summary and must not be removed merely to make local results appear
-complete. Confirm that the corresponding checks execute in a CI environment
-that supports symbolic links.
+complete. On systems where symbolic links are available, the corresponding
+tests should execute. Check the relevant CI job summaries to determine which
+tests were skipped or executed; the successful CI status alone does not establish
+that every environment-specific test ran.
 
 ## Reproducing the assessment
 
@@ -156,8 +228,9 @@ run the full suite:
 python -m pip install -r requirements-dev.txt
 python -m pip check
 python -m ruff check .
+python -c "from pathlib import Path; Path('output').mkdir(exist_ok=True)"
 python -m coverage erase
-python -m pytest -q -ra -W error --cov=src --cov-branch --cov-report=term-missing --cov-report=html --cov-report=xml:output/coverage.xml --cov-report=json:output/coverage.json
+python -m pytest -q -ra -W error --cov=src --cov-branch --cov-fail-under=99 --cov-report=term-missing --cov-report=html --cov-report=xml:output/coverage.xml --cov-report=json:output/coverage.json
 ```
 
 The command generates or refreshes:
@@ -177,23 +250,41 @@ cannot change the milestone evidence.
 Each directory should contain `coverage.json` and `coverage.xml`. Compare
 the final copies against their source files using SHA-256 at the time of copying.
 These generated reports and the working coverage files are intentionally excluded
-from Git. This document is the tracked summary of the checkpoint; do not add
-generated coverage reports, local employee data, or credentials to the repository.
+from Git. Both historical checkpoints were preserved and their copied reports
+were verified when the checkpoints were created. They are local evidence, not
+files distributed by cloning this repository. Preserve any future checkpoint
+in a separately named directory; never replace the historical files with a
+new test run.
+
+This document is the tracked summary of the checkpoint; do not add generated
+coverage reports, local employee data, or credentials to the repository.
 
 ## Coverage enforcement and follow-up
 
-The production-readiness CI workflow sets a **99.00% minimum combined coverage
-threshold** in each Windows and Ubuntu job for Python 3.12 and 3.13. The pytest
-command includes branch coverage, treats warnings as errors, and reports skipped
-tests. Dependency consistency and Ruff checks must also pass.
+The [CI workflow](../.github/workflows/ci.yml) enforces a **99.00% minimum
+combined coverage threshold** in each Windows and Ubuntu job for Python 3.12
+and 3.13. The pytest command includes branch coverage, treats warnings as
+errors, and reports skipped tests. Dependency consistency and Ruff checks
+must also pass. The workflow runs on pull requests targeting `main`, pushes
+to `main`, and manual dispatch.
+
+The threshold measures covered executable statements and branch opportunities
+together across the configured source set. It is not a separate 99% threshold
+for each metric, and it is not a minimum for each module. A passing aggregate
+score may still conceal untested behavior in individual modules. Review
+missing lines, missing branch arcs, test assertions, and regression risk in
+addition to the aggregate score.
 
 The workflow retains JSON and XML coverage reports as uniquely named matrix-job
 artifacts for 14 days, including reports from failed test or coverage runs when
 available. It does not upload employee records, credentials, or generated
 onboarding reports.
 
-Cross-platform execution of this new gate is pending. Confirm the full CI matrix
-before merging.
+The gate passed in all four CI jobs before PR #21 was merged, and in the local
+post-merge validation. Review all matrix jobs for future pull requests, not
+only the aggregate workflow result or an individual runner. Keep the gate
+enabled; investigate failures rather than reducing the threshold or omitting
+relevant source files.
 
 A separate security-hardening phase remains necessary. Source review during the
 testing work identified issues to investigate, including consistent normalized
@@ -206,3 +297,15 @@ Update this document and preserve a new checkpoint after substantive production
 code changes. Do not treat the coverage threshold as a substitute for reviewing
 authorization, data integrity, error handling, deployment configuration, and
 operational recovery.
+
+## Related documentation
+
+- [Installation Guide](installation.md)
+- [Configuration Guide](configuration.md)
+- [Security and Privacy Guide](security.md)
+- [Application Architecture](architecture.md)
+- [Troubleshooting Guide](troubleshooting.md)
+
+Successful automated testing establishes a regression and coverage checkpoint,
+not authorization for deployment or proof of live Google Workspace integration,
+security certification, or compliance.
