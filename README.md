@@ -1,65 +1,263 @@
-# Project Name
+# Shore IT Onboarding
 
-Brief description of what this project does.
+A Python command-line application for planning, tracking, and auditing employee IT onboarding at Shore Educational Collaborative. It brings username verification, task checklists, access recommendations, approval reviews, and operational reporting together in one workflow.
 
-## Purpose
+**Project version:** `0.1.0` (development version; no tagged release at the December 21, 2026 baseline).
 
-Describe the problem this utility solves and who it is intended for.
+**Important:** Google Workspace integration is read-only. The application prepares and tracks onboarding work; it does not create Google accounts, change group memberships, enroll devices, or grant access.
+
+## What the application does
+
+| Capability | Description |
+| --- | --- |
+| Employee onboarding | Collect employee, role, program, start-date, supervisor, and device requirements; review the proposed onboarding before creating local records. |
+| Username verification | Generate usernames using the configured naming convention and check existing local reservations and Google Workspace user and group addresses, including aliases. |
+| IT checklists | Generate device-specific and general onboarding tasks covering accounts, software, network, security, verification, and employee handoff. |
+| Progress management | View pending and upcoming onboardings, maintain onboarding status, and persist checklist completion by onboarding ID. |
+| Overdue alerts | Identify outstanding onboarding work relative to start dates and review prioritized alerts. |
+| Access recommendations | Recommend Google Workspace groups using local policy and program rules; flag access decisions that require manual review. |
+| Group approval workflow | Record approval, rejection, deferral, completion, and reopening of recommendation reviews; restore review state from audit events. |
+| Audit and reporting | Record structured audit events, view and filter records, export CSV reports, and inspect existing report metadata through a read-only reporting dashboard. |
 
 ## Requirements
 
-- Python 3.12+
-- Windows 11
-- PowerShell 7 recommended
+- Python 3.12 or later; Python 3.12 and 3.13 are covered by the CI matrix.
+- Windows 11 with PowerShell is the primary local development and operational environment. Ubuntu is also covered by automated tests.
+- Git for obtaining the source and synchronizing updates.
+- A writable, access-controlled local project directory for onboarding records, checklists, logs, and reports.
+- For live directory verification, network access to Google Workspace and an authorized service account with delegated Directory API access.
 
-## Setup
+## Quick start
 
-### Create the virtual environment
+### 1. Clone the repository
 
-    python -m venv .venv
+In PowerShell on Windows:
 
-### Activate the virtual environment
+```powershell
+git clone https://github.com/jdbrock50/new-it-onboarding.git
+cd new-it-onboarding
+```
 
-    .\.venv\Scripts\Activate.ps1
+If you already have a clone, use its existing project directory instead.
 
-### Upgrade pip
+### 2. Create an isolated Python environment
 
-    python -m pip install --upgrade pip
+```powershell
+python --version
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python -m pip check
+```
 
-### Install dependencies
+If PowerShell activation is unavailable, use the virtual environment's interpreter directly, for example:
 
-    pip install -r requirements.txt
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip check
+```
 
-## Configuration
+### 3. Configure the application
 
-Copy:
+Review the current organization-specific settings before using live employee records:
 
-    .env.example
+- `src/config.py` defines the domain and onboarding policy defaults, including device-management and standard task requirements.
+- `src/google_workspace.py` defines the Directory API domain, delegated account, read-only scopes, and credentials-file location.
+- `src/group_catalog.py` and `src/group_recommendations.py` define the local group catalog, policies, and recommendation rules.
 
-to:
+The current Directory API integration expects a service account credentials file at:
 
-    .env
+```text
+credentials/shore-service-account.json
+```
 
-Configure any required environment variables in `.env`.
+Obtain an authorized configuration from the organization's Google Workspace administrator. The application uses these read-only scopes:
 
-Never commit passwords, API keys, tokens, service-account credentials, or other secrets to Git.
+```text
+https://www.googleapis.com/auth/admin.directory.user.readonly
+https://www.googleapis.com/auth/admin.directory.group.readonly
+```
 
-## Running
+The delegated account must be authorized to read both directories. Do not add write scopes to this configuration. Never copy service account credentials from another environment without authorization.
 
-    python src\main.py
+A `.env.example` template is retained in the repository. The Directory API settings in the current implementation are defined in the Python configuration modules; copying the template alone does not configure the integration.
 
-## Testing
+### 4. Verify directory access
 
-    pytest
+After authorized credentials and configuration are in place, run this command from the repository root:
 
-## Project Structure
+```powershell
+python -m src.google_workspace
+```
 
-    src/        Application source code
-    tests/      Automated tests
-    docs/       Documentation
-    data/       Input/reference data
-    output/     Generated reports and files
-    logs/       Application logs
+The diagnostic tests user and group directory access and reports aggregate reserved-address counts rather than individual email addresses. It returns a nonzero exit status when a handled credential, configuration, or API error prevents successful verification.
+
+If access fails, resolve the credential or permission problem before using the application for live employee onboarding.
+
+### 5. Launch the application
+
+Run from the repository root with the virtual environment active:
+
+```powershell
+python -m src.main
+```
+
+Or use the virtual environment's interpreter without activating it:
+
+```powershell
+.\.venv\Scripts\python.exe -m src.main
+```
+
+Running from the repository root keeps relative data, logs, and report paths in the intended location. The console is interactive; choose option 17 to exit.
+
+## Using the console
+
+| Option | Action |
+| ---: | --- |
+| 1 | Create New Onboarding |
+| 2 | View Pending Onboardings |
+| 3 | View Upcoming Hires |
+| 4 | View Onboarding History |
+| 5 | Update Onboarding Status |
+| 6 | View Audit Log |
+| 7 | View Audit Summary |
+| 8 | Export Audit Events to CSV |
+| 9 | Export Audit Summary to CSV |
+| 10 | Manage Onboarding Checklist |
+| 11 | View Onboarding Progress Dashboard |
+| 12 | View Overdue Onboarding Alerts |
+| 13 | Review Google Workspace Group Recommendations |
+| 14 | View Group Approval Reporting Dashboard |
+| 15 | Export Group Approval Report to CSV |
+| 16 | Reporting Dashboard |
+| 17 | Exit |
+
+### Typical onboarding workflow
+
+1. Select **Create New Onboarding** and enter employee information and device requirements.
+2. Review the proposed username and directory verification result. The naming convention tries the first initial plus last name, then adds the middle initial when available, then tries a numeric suffix.
+3. Review the proposed Google Workspace groups and manual-review notes. Recommendations are advisory and are based on the local group catalog, not live assignment of memberships.
+4. Confirm the onboarding or cancel it. The application creates a local checklist and history record after confirmation and required audit checkpoints.
+5. Complete the actual provisioning work using the appropriate authorized administrative tools outside this application.
+6. Use **Manage Onboarding Checklist** to record task progress and **Update Onboarding Status** to maintain the record's lifecycle: Pending, In Progress, Completed, or Cancelled.
+7. Use the progress and overdue dashboards to identify remaining work. Review and document group-access decisions separately before assigning access.
+8. Export or review reports as needed for operational follow-up.
+
+When a directory lookup fails, the proposed username is not fully verified. The console warns the operator and requires an explicit override with the approving administrator's name and reason before proceeding. Prefer cancelling and resolving the lookup problem rather than accepting a potential duplicate. An override is not proof of availability, and even a successful lookup represents availability only at the time of the check.
+
+## Local records and generated files
+
+| Path | Contents |
+| --- | --- |
+| `data/onboarding_history.csv` | Employee onboarding history, identity fields, unique onboarding IDs, status, and timestamps. |
+| `data/onboarding_audit.jsonl` | Structured, append-style audit events, including verification, onboarding, and review decisions. |
+| `data/task_progress.json` | Persisted task completion state keyed by onboarding ID and task ID. |
+| `output/` | Generated text checklists and locally generated coverage artifacts. |
+| `reports/` | Exported audit-event, audit-summary, and group-approval CSV reports. |
+| `logs/app.log` | Application logging. |
+| `credentials/` | Locally managed authentication material; exclude this directory from version control. |
+
+These files are not sample data. When live records are used, they can contain personally identifiable and organization-sensitive information. Keep them locally protected and back them up according to the organization's approved retention and recovery practices.
+
+The reporting dashboard discovers existing supported CSV report files and displays metadata such as category, generated date, and file size. It does not regenerate, edit, or delete existing reports.
+
+## Security and operating boundaries
+
+- **Read-only Google Workspace integration:** the application reads user and group directory addresses and aliases; it never provisions accounts, changes memberships, or grants permissions.
+- **Human authorization:** group recommendations and recorded approvals are advisory. An authorized administrator must still verify and perform access changes through separate tools.
+- **Audit controls:** checkpoints are required in selected workflows. If audit logging fails after a checklist or history file has been written, review the local state manually; local file operations are not a single database transaction.
+- **Local data protection:** restrict workstation and file access, protect credentials and employee data, avoid distributing raw reports publicly, and never commit secrets, live records, or generated reports.
+- **Scope:** this is a local, file-based console application, not a centralized identity-governance service or a multi-user database. Use one operator at a time unless concurrency controls have been assessed and implemented.
+- **Verification:** automated coverage establishes execution of measured code paths, not a guarantee of correctness, security, or compliance. Validate live configuration and policies before deploying.
+
+This project is tailored to an organizational workflow. A different organization would need to review and adapt its domain settings, provisioning policies, group catalog, and recommendation rules rather than simply supplying a new credential.
+
+## Development and automated testing
+
+Install the development dependencies in the active virtual environment:
+
+```powershell
+python -m pip install -r requirements-dev.txt
+python -m pip check
+python -m ruff check .
+python -m pytest -q -ra
+```
+
+The automated tests cover representative normal and failure paths with isolated test data and mocked directory calls; the standard suite does not require live Google Workspace credentials.
+
+Run the same combined statement and branch coverage threshold used by CI:
+
+```powershell
+python -m pytest -q -ra -W error --cov=src --cov-branch --cov-fail-under=99 --cov-report=term-missing
+```
+
+For local HTML coverage output:
+
+```powershell
+python -m pytest -q --cov=src --cov-branch --cov-report=term-missing --cov-report=html
+```
+
+Open `htmlcov/index.html` to inspect source coverage.
+
+### Verified testing baseline
+
+The following checkpoint was verified locally after merging pull request #21 on December 21, 2026, at commit `a2f5615`:
+
+| Metric | Result |
+| --- | ---: |
+| Passing tests | 893 |
+| Failed tests | 0 |
+| Skipped tests | 2 |
+| Passing subtests (reported separately) | 225 |
+| Statement coverage | 100.00% |
+| Branch coverage | 99.48% |
+| Combined statement and branch coverage | 99.88% |
+| CI minimum combined coverage | 99.00% |
+
+The two local skips involve symbolic links unavailable in the workstation environment. Four branch opportunities remain uncovered. Results can vary by platform and revision.
+
+The merged change passed the four required GitHub Actions jobs (Ubuntu and Windows with Python 3.12 and 3.13). CI checks dependency consistency, Ruff linting, and the regression suite, enforces the 99% combined coverage threshold in every matrix job, and publishes XML and JSON coverage artifacts.
+
+See [Testing and Coverage Assessment](docs/testing-coverage.md) for the detailed historical baseline and reproduction instructions.
+
+## Project structure
+
+```text
+new-it-onboarding/
+  .github/workflows/    Continuous integration configuration
+  src/                  Application source modules
+  tests/                Automated tests
+  docs/                 Project documentation
+  credentials/           Local credentials (not committed)
+  data/                 Local onboarding and audit data (not committed)
+  output/               Generated checklists and coverage files
+  reports/              Generated CSV reports
+  logs/                 Application logs
+  pyproject.toml         Project metadata and tool configuration
+  requirements.txt       Runtime dependencies
+  requirements-dev.txt   Development and testing dependencies
+  README.md              Project overview
+```
+
+### Application components
+
+| Component | Source |
+| --- | --- |
+| Entry point and main console | `src/main.py`, `src/console.py` |
+| Employee model and naming | `src/employee.py`, `src/username.py` |
+| Directory access | `src/google_workspace.py` |
+| Checklist generation and progress | `src/onboarding.py`, `src/checklist.py`, `src/task_progress.py` |
+| History and operational dashboards | `src/history.py`, `src/progress_dashboard.py`, `src/overdue_alerts.py` |
+| Group rules and approval workflow | `src/group_catalog.py`, `src/group_recommendations.py`, `src/group_approval.py` |
+| Audit and export | `src/audit.py`, `src/audit_filters.py`, `src/audit_summary.py`, `src/audit_export.py` |
+| Reporting | `src/group_approval_reporting.py`, `src/report_inventory.py`, `src/reporting_dashboard.py`, `src/console_reporting_dashboard.py` |
+
+## Contributing
+
+Use a dedicated feature branch for development. Keep changes focused, run the regression suite and linting, and open a pull request against `main`. All required CI checks should pass before merging.
+
+Use fictional employee records and mocked directory responses in tests. Do not include credentials, internal operational information, or live employee data in commits, issues, or pull requests.
 
 ## Author
 
