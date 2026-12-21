@@ -50,6 +50,9 @@ individual introduction dates have not been reconstructed.
 
 ### Fixed
 
+- Hardened checklist filenames using a SHA-256 digest of the permanent onboarding ID so distinct records, including repeat onboardings, receive separate files. Checklist regeneration reuses the selected record's path and preserves older name-based files.
+- Added link-aware checks and temporary-file replacement to checklist writing, with regression tests for unsafe destinations, file preservation on failures, and identity continuity across creation and task updates.
+
 - Corrected Windows CI logging tests to compare existing log files by file
   identity rather than lexical path equality. Short and expanded Windows path
   representations can refer to the same file. This was a test-only correction;

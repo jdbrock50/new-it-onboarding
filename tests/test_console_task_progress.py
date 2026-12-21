@@ -65,6 +65,7 @@ def test_confirmed_change_saves_and_refreshes_checklist(monkeypatch):
     assert save.call_args.args[0] == "test-uuid-123"
     assert save.call_args.args[2] is True
     assert checklist.call_count == 1
+    assert checklist.call_args.kwargs["onboarding_id"] == "test-uuid-123"
 
 
 def test_audit_failure_blocks_change(monkeypatch):

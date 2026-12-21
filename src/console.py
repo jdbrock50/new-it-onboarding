@@ -3,6 +3,7 @@
 import json
 from datetime import UTC, date, datetime
 from pathlib import Path
+from uuid import uuid4
 
 from googleapiclient.errors import HttpError
 
@@ -466,15 +467,18 @@ def create_new_onboarding() -> None:
     ):
         return
 
+    onboarding_id = str(uuid4())
     tasks = generate_onboarding_tasks(employee, shore_email=shore_email)
     checklist_path = create_checklist(
         employee,
         tasks,
         shore_email=shore_email,
+        onboarding_id=onboarding_id,
     )
     history_path = save_onboarding_record(
         employee,
         shore_email=shore_email,
+        onboarding_id=onboarding_id,
     )
 
     # This event follows the side effects: it must never claim success early.
@@ -948,7 +952,10 @@ def manage_onboarding_checklist() -> None:
         print(f"Task marked {label}.")
         try:
             path = create_checklist(
-                employee, tasks, shore_email=record.get("shore_email", "")
+                employee,
+                tasks,
+                shore_email=record.get("shore_email", ""),
+                onboarding_id=onboarding_id,
             )
         except (OSError, ValueError) as exc:
             print(f"WARNING: Text checklist could not be updated ({type(exc).__name__}).")

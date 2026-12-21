@@ -180,7 +180,8 @@ Do not discard audit events to make a subsequent retry appear successful.
 | Authorization recorded but progress was not saved | Verify the current saved state after reopening the checklist. Investigate progress-file permissions or data errors and retry only after reconciliation. |
 | Progress saved but text checklist failed to update | The saved progress state may be correct even if the text is stale. Resolve the output problem and verify the persisted task state; a successful subsequent authorized save regenerates the text. Reopening alone does not rewrite it. |
 | Apparent progress loss after a task policy change | Compare current task categories/descriptions with the previous policy. Task IDs depend on this text. Preserve data and plan a compatible migration. |
-| Checklist named for another onboarding | Name-based checklist filenames can collide. Verify the onboarding ID and history; preserve needed output before regeneration. |
+| Checklist has a long hashed filename or an older name-based file still exists | New files use a digest of the onboarding ID and the console displays their paths. Legacy files are preserved; confirm the ID in history and use an authorized task save to regenerate the selected onboarding. |
+| Checklist destination or output directory rejected | Confirm the configured directory is an ordinary operator-controlled directory and the record's destination is not a link, reparse point, directory, or multiply hard-linked file. Preserve and inspect suspicious entries through approved recovery procedures rather than removing them blindly. |
 | Completed status but incomplete task list | Overall status and task completion are separate in the current design. Reconcile the operational state and use the supported status workflow. |
 | Alert appears unexpectedly or is missing | Review date, checklist completion, Cancelled status, filters, and local/UTC date differences. |
 

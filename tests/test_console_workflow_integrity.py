@@ -460,7 +460,7 @@ class TestConsoleWorkflowIntegrity(TestCase):
                 )
                 self.assertEqual(
                     self.operation("create_checklist").call_args.kwargs,
-                    {"shore_email": EMPLOYEE_EMAIL},
+                    {"shore_email": EMPLOYEE_EMAIL, "onboarding_id": ONBOARDING_ID},
                 )
                 self.assertTrue(task.completed)
                 self.assertIn("Task marked complete.", output)

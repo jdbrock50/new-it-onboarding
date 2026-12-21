@@ -165,7 +165,9 @@ A required audit authorization event precedes any saved task state change. If wr
 
 If the text checklist cannot be rewritten after a progress save, the saved JSON task state remains authoritative for checklist progress. Resolve the write problem and verify the displayed tasks when reopening the menu; a successful subsequent approved task save regenerates the checklist. Opening the menu alone does not automatically rewrite the file.
 
-The generated text filename is based on employee first and last names. Two employees with the same first and last names, or a repeat onboarding, may use the same filename. Verify the permanent onboarding ID and local history rather than relying on the checklist filename as a unique identifier. Preserve required earlier output before regenerating it.
+New checklists use the permanent onboarding ID instead of employee names. Their filename is `onboarding_<sha256>.txt`, where the digest is calculated from the trimmed ID encoded as UTF-8. Each distinct onboarding ID has its own filename, and subsequent successful task saves regenerate that record's checklist at the same path. The console displays the generated or updated path. The employee name and other checklist details remain inside the file, so continue to protect its contents.
+
+Older name-based checklist files are not renamed, deleted, or overwritten by this change. A successful task save for an older onboarding with a valid ID creates its new record-specific checklist. Preserve earlier files according to the approved records-retention procedure, and verify the onboarding ID against history before acting on a legacy checklist.
 
 ## 7. Monitor progress and overdue work (options 11 and 12)
 

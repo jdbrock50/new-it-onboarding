@@ -47,7 +47,7 @@ The active source package contains 24 Python files, including its package initia
 | `src/google_workspace.py` | Delegated read-only Directory API client, user and group address discovery, and connection diagnostics. |
 | `src/history.py` | CSV history persistence, schema upgrades, UUID assignment, reserved usernames, status updates, and history queries. |
 | `src/onboarding.py` | Onboarding task dataclass and policy-driven task generation. |
-| `src/checklist.py` | Human-readable UTF-8 text checklist generation from employee information and task state. |
+| `src/checklist.py` | Record-specific UTF-8 checklist generation with hashed onboarding IDs and link-aware temporary-file replacement. |
 | `src/task_progress.py` | Deterministic task IDs, stored completion state, atomic JSON replacement, and progress calculations. |
 | `src/progress_dashboard.py` | Reconstructs tasks from history and summarizes saved completion states. |
 | `src/overdue_alerts.py` | Date-based classification, prioritization, filtering, and sorting of incomplete work. |
@@ -150,7 +150,7 @@ flowchart TD
     F -->|Yes| Auth["Persist creation authorization audit event"]
     Auth --> AOK{"Audit write successful?"}
     AOK -->|No| Stop
-    AOK -->|Yes| Task["Generate onboarding tasks and write checklist"]
+    AOK -->|Yes| Task["Assign onboarding ID, generate tasks, and write checklist"]
     Task --> Hist["Save onboarding history with UUID"]
     Hist --> Done["Append onboarding-created event"]
     Done --> DOK{"Final audit append successful?"}
@@ -170,7 +170,7 @@ The configured scopes, key file, and delegated subject are reviewed in the [Conf
 
 ### Transaction boundaries
 
-The current create path is audit authorization, task and checklist creation, history persistence, and finally an audit outcome event. These operations are not a single transaction. A partial write may result in a checklist or record without a subsequent completion event. The operator must inspect persisted state before retrying.
+The current create path is audit authorization, creation of a permanent onboarding UUID, task and checklist creation, history persistence with the same UUID, and finally an audit outcome event. These operations are not a single transaction. A partial write may result in a checklist or record without a subsequent completion event. The operator must inspect persisted state before retrying.
 
 ## 5. Local persistence design
 
@@ -179,7 +179,7 @@ The current create path is audit authorization, task and checklist creation, his
 | `data/onboarding_history.csv` | CSV | Employee information, onboarding IDs, timestamps, and status. New records are appended; status updates and schema migration can rewrite the file. |
 | `data/onboarding_audit.jsonl` | JSON Lines | Structured events with UTC timestamps, event type, employee email, and event details. Each event append is flushed and synchronized. |
 | `data/task_progress.json` | JSON | Per-onboarding task completion state and latest update timestamps. Saved via a temporary file and replacement of the target path. |
-| `output/` | UTF-8 text checklist files; local coverage artifacts | Human-readable checklists regenerated from the employee model and saved task state. Employee-name-based checklist filenames are not unique identifiers. |
+| `output/` | UTF-8 text checklist files; local coverage artifacts | Human-readable checklists regenerated from the employee model and saved task state. The filename is derived from the SHA-256 digest of the trimmed onboarding ID; regeneration uses the same ID. Legacy name-based files remain unchanged. |
 | `reports/` | Timestamped CSV files | Audit-event, audit-summary, and group-approval report exports. The group approval exporter uses exclusive file creation. |
 | `logs/app.log` | Text log | Startup, shutdown, and application logging using Python logging handlers. |
 | `credentials/` | Service account JSON file | Locally configured authentication material, excluded from normal version control. |
@@ -333,7 +333,7 @@ See the [Testing and Coverage Assessment](testing-coverage.md) for checkpoint me
 | --- | --- |
 | Module constants duplicated across identity, directory, and group configuration | Central typed configuration model with validation and approved external settings. |
 | Large console module coordinates input, presentation, and persistence | Introduce smaller workflow/controller functions and clearly defined service boundaries. |
-| Separate employee reconstruction and filename logic | Share validated mapping and use stable onboarding IDs for collision-resistant checklist filenames. |
+| Separate employee reconstruction and record-specific checklist naming | Share validated employee mapping and extend output-path safeguards to other persistence workflows. |
 | Mutable CSV history, JSON task progress, and appended audit events | Evaluate transactional persistence, schema migrations, recoverable cross-record updates, and concurrency controls. |
 | Recorded administrator names rather than authenticated operator identities | Add verified operator attribution, authorization, and decision accountability. |
 | Separate overall status, checklist completion, and group review status | Define explicit lifecycle rules and audited status transitions while preserving legitimate exceptions. |

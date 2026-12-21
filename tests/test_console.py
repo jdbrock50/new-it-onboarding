@@ -2,6 +2,7 @@
 
 from datetime import date
 from unittest.mock import patch
+from uuid import UUID
 
 import pytest
 from googleapiclient.errors import HttpError
@@ -161,9 +162,10 @@ def test_create_onboarding_uses_resolved_email_everywhere(capsys):
     resolved_email = "jmercado1@shorecollaborative.org"
     captured_tasks = []
 
-    def fake_create_checklist(received_employee, tasks, *, shore_email):
+    def fake_create_checklist(received_employee, tasks, *, shore_email, onboarding_id):
         assert received_employee is employee
         assert shore_email == resolved_email
+        assert UUID(onboarding_id).version == 4
         captured_tasks.extend(tasks)
         return "mock-checklist.txt"
 
@@ -190,9 +192,12 @@ def test_create_onboarding_uses_resolved_email_everywhere(capsys):
         create_new_onboarding()
 
     checklist.assert_called_once()
+    onboarding_id = checklist.call_args.kwargs["onboarding_id"]
+    assert UUID(onboarding_id).version == 4
     history.assert_called_once_with(
         employee,
         shore_email=resolved_email,
+        onboarding_id=onboarding_id,
     )
 
     descriptions = [task.description for task in captured_tasks]
@@ -471,9 +476,12 @@ def test_explicit_approval_allows_unverified_onboarding(capsys):
 
     assert user_input.call_count == 4
     checklist.assert_called_once()
+    onboarding_id = checklist.call_args.kwargs["onboarding_id"]
+    assert UUID(onboarding_id).version == 4
     history.assert_called_once_with(
         employee,
         shore_email=expected_email,
+        onboarding_id=onboarding_id,
     )
     assert (
         "Onboarding created successfully."

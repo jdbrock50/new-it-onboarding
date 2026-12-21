@@ -149,7 +149,11 @@ The group approval CSV export uses exclusive creation to avoid replacing an exis
 
 Spreadsheet applications can interpret untrusted CSV fields as formulas, and some transformations can defeat escaping. Treat CSV records as data, inspect and import them safely according to the organization's spreadsheet policy, and do not enable unexpected active content. Validate formula-safety handling across all exported CSV formats before broader deployment. See [OWASP guidance on CSV injection](https://community.owasp.org/attacks/CSV_Injection).
 
-Checklist filenames currently derive from employee first and last names and are not guarded by a comprehensive filename-containment validation routine. Name collisions can overwrite existing checklist output. Treat operator input and the output location as trusted administrative inputs in the existing deployment. Prioritize contained, collision-resistant filenames based on onboarding IDs and robust validation before wider operational use.
+Checklist filenames now use a fixed ASCII prefix and the full SHA-256 digest of the trimmed, nonblank permanent onboarding ID. Employee names, addresses, and raw ID characters do not become filename components. The creation workflow generates the ID once for both checklist and history; task regeneration uses the selected record's existing ID. This avoids ordinary name-based collisions, including repeat onboardings. The hash is not encryption or anonymization: checklist contents still contain employee information. Older name-based files are left in place.
+
+The writer checks the output directory and destination using non-following metadata lookup, rejects detected symbolic links and Windows reparse points, and rejects existing nonregular or multiply hard-linked destination files. It writes UTF-8 through a uniquely named temporary file in the destination directory, closes it, and replaces the destination only after the write succeeds. Failed writes attempt to remove the temporary file and do not truncate an existing checklist.
+
+Keep the output directory and its ancestors controlled by authorized operators. These checks are not race-free protection against concurrent directory substitution, do not manage filesystem ACLs, and do not guarantee durability after power loss or a transaction across checklist, history, progress, and audit records. The remaining file writers require their own review.
 
 ## 9. Secure workstation and operational procedures
 
@@ -213,7 +217,7 @@ The following are proposed improvements, not existing features or a claim that a
 | Priority | Improvement | Rationale |
 | --- | --- | --- |
 | High | Externalize and review organization-specific configuration and group catalog data. | Reduce unnecessary public disclosure and configuration inconsistency. |
-| High | Implement robust, contained, collision-resistant checklist and other output filenames, with link-aware write protections. | Avoid unintended file access and overwriting records for distinct onboardings. |
+| High | Extend record-specific naming and link-aware write protections beyond checklists to other output and persistence paths. | Reduce unintended file access and overwriting in remaining writers. |
 | High | Reassess delegated authentication and implement an approved keyless alternative where feasible. | Reduce stored private-key exposure and clarify credential lifecycle. |
 | High | Add authenticated operator identity, stronger authorization, and controlled status transitions. | Improve attribution, separation of duties, and prevent premature completion. |
 | High | Add explicit status-change auditing and auditable outcomes for task-state persistence. | Distinguish authorization from successful changes and real-world execution. |
