@@ -45,6 +45,7 @@ def make_collected_employee():
     """A structural double for the already-tested employee input workflow."""
     return SimpleNamespace(
         first_name="Alex",
+        middle_name="",
         last_name="Morgan",
         full_name="Alex Morgan",
         job_title="Teacher",

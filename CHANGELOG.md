@@ -50,6 +50,9 @@ individual introduction dates have not been reconstructed.
 
 ### Fixed
 
+- Added pre-directory and new-history-write validation for employee input, including single-line text controls, bounded field lengths, conventional personal email syntax, exact start-date format, additional programs, and supported devices. Existing history rows are not retroactively rewritten.
+- Fixed username generation for unusable name components and overlong candidates; preserved the base, middle-initial, and numeric collision ordering within the primary 64-character limit while skipping reserved Workspace usernames.
+
 - Hardened checklist filenames using a SHA-256 digest of the permanent onboarding ID so distinct records, including repeat onboardings, receive separate files. Checklist regeneration reuses the selected record's path and preserves older name-based files.
 - Added link-aware checks and temporary-file replacement to checklist writing, with regression tests for unsafe destinations, file preservation on failures, and identity continuity across creation and task updates.
 

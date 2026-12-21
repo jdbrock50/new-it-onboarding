@@ -87,6 +87,10 @@ Collect only the information needed for the approved onboarding workflow. The cu
 
 ## 5. Username verification and exception handling
 
+New onboarding input is validated before directory queries, audit authorization, or checklist creation. Single-line fields reject controls, invisible formatting characters, line separators, and values exceeding the local limits. Date input requires YYYY-MM-DD, and personal email receives a conventional mailbox syntax check. New direct history writes also validate the employee data and require the resolved email to belong to the configured domain and not use a reserved local part. Existing rows are not retroactively rewritten or validated by these changes.
+
+Username candidates retain the configured ASCII naming order, fit within the primary username's 64-character limit, and avoid the reserved names `abuse` and `postmaster`. See Google's [name guidelines for managed users and groups](https://knowledge.workspace.google.com/admin/users/name-guidelines-for-users-and-groups). An unsupported name or mailbox format requires an approved manual process; these validations do not establish the employee's legal identity, email ownership, authorization, or global account availability. They do not provide complete spreadsheet formula-injection protection for stored or exported records.
+
 The Directory API methods propagate unsuccessful requests rather than returning an apparently complete result from a failed page sequence. The console combines local reservations with the results of successful directory lookups.
 
 When a handled lookup fails, the console indicates incomplete verification. Proceeding with an unverified address requires explicit confirmation and an administrator name and reason. The application's later creation confirmation is separate.

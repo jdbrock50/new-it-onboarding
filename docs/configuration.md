@@ -45,7 +45,7 @@ The username convention, implemented in `src/username.py`, normalizes names to A
 
 For example, the fictional employee Avery Morgan Lee might receive `alee`, `amlee`, or `alee1` depending on existing reservations. This is only an illustration of naming; it is not a real employee record.
 
-The application's collision checks combine local history reservations and directory addresses found during the lookup. They are not a transactional reservation in Google Workspace and cannot guarantee future availability.
+The application's collision checks combine local history reservations, directory addresses found during the lookup, and the reserved usernames `abuse` and `postmaster`. Generated primary username candidates are limited to 64 ASCII alphanumeric characters. When necessary, the normalized name portion is shortened to retain the full numeric suffix. Review the [Google Workspace name guidelines](https://knowledge.workspace.google.com/admin/users/name-guidelines-for-users-and-groups). The checks are not a transactional reservation in Google Workspace and cannot guarantee future availability. The application does not provide an alternate manual username entry workflow for names that cannot be represented by its existing normalization convention.
 
 ## 3. Google Workspace read-only authentication
 

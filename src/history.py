@@ -8,7 +8,9 @@ from pathlib import Path
 from uuid import uuid4
 
 from src.config import GOOGLE_DOMAIN
-from src.employee import Employee
+from src.employee import Employee, validate_new_employee
+from src.input_validation import validate_email
+from src.username import RESERVED_USERNAMES
 
 DATA_DIR = Path("data")
 HISTORY_FILE = DATA_DIR / "onboarding_history.csv"
@@ -58,6 +60,14 @@ def save_onboarding_record(
     when the caller does not provide one.
     """
 
+    validate_new_employee(employee)
+    if shore_email is not None and not isinstance(shore_email, str):
+        raise ValueError("Shore email must be text.")
+    resolved_email = validate_email(shore_email or employee.proposed_shore_email)
+    local, domain = resolved_email.rsplit("@", maxsplit=1)
+    if domain.lower() != GOOGLE_DOMAIN.lower() or local.lower() in RESERVED_USERNAMES:
+        raise ValueError("A valid, nonreserved Shore email address is required.")
+
     DATA_DIR.mkdir(exist_ok=True)
 
     file_exists = HISTORY_FILE.exists()
@@ -79,7 +89,7 @@ def save_onboarding_record(
         "supervisor": employee.supervisor,
         "start_date": employee.start_date.isoformat(),
         "personal_email": employee.personal_email,
-        "shore_email": shore_email or employee.proposed_shore_email,
+        "shore_email": resolved_email,
         "devices": ", ".join(employee.device_needs),
         "status": "Pending",
         "onboarding_id": resolved_onboarding_id,

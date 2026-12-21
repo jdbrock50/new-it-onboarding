@@ -65,7 +65,9 @@ The console prompts for the following details in order:
 | Start date | Required; use YYYY-MM-DD. |
 | Device needs | Choose the appropriate numbered options. |
 
-The console checks that required fields are not blank and that the date can be parsed. It is not a substitute for confirming the accuracy of the identity, email address, role, and employment information.
+The console checks required fields, single-line text, and the exact YYYY-MM-DD calendar date format. Ordinary text fields allow up to 256 characters; additional programs allow up to 32 items, each up to 256 characters, within a 2,048-character prompt. Control characters, hidden formatting characters, and line separators are rejected. Names and program labels retain their Unicode spelling.
+
+Personal email must have conventional unquoted mailbox syntax with an ASCII local part and a valid domain (internationalized domain labels are supported). This is a local syntax check, not a test of ownership, deliverability, or consent. If an authorized address requires unsupported syntax, use the approved manual workflow. Do not substitute an inaccurate address or name simply to pass validation.
 
 ### 3.2 Select device requirements
 
@@ -85,7 +87,9 @@ Device-specific tasks are generated from the configured policy. Staff must perfo
 
 ### 3.3 Review the proposed username
 
-The application checks local onboarding history and both Workspace directories, including aliases, then applies the configured naming convention. It tries first initial plus last name, then includes the middle initial if available, then tries a numeric suffix.
+The application checks local onboarding history and both Workspace directories, including aliases, then applies the configured naming convention. It tries first initial plus last name, then includes the middle initial if available, then tries a numeric suffix. Candidates are limited to 64 ASCII alphanumeric characters, shortening the normalized name portion when needed to retain the suffix. The reserved usernames `abuse` and `postmaster` are skipped.
+
+The first and last names must produce a normalized component beginning with a Latin letter under the current naming convention. If a legitimate name cannot be represented, stop and request the approved identity exception process rather than altering the employee's legal name. Middle names without a usable normalized component are preserved in display information but do not contribute an initial.
 
 Review the verification status and proposed email in the summary. A reported collision is handled by generating an alternate proposal, not by changing an existing Google account.
 

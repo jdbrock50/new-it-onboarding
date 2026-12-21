@@ -34,7 +34,7 @@ The diagram shows major runtime relationships and storage destinations; some con
 
 ## 2. Source module inventory
 
-The active source package contains 24 Python files, including its package initializer.
+The active source package contains 25 Python files, including its package initializer.
 
 | Module | Primary responsibility |
 | --- | --- |
@@ -42,7 +42,8 @@ The active source package contains 24 Python files, including its package initia
 | `src/main.py` | Creates the log directory, configures logging, and starts or exits the console. |
 | `src/console.py` | Main menu, input collection, employee workflows, confirmations, task progress, auditing, and group review orchestration. |
 | `src/config.py` | Domain and organization-specific onboarding defaults and policy constants. |
-| `src/employee.py` | Employee dataclass, full name, proposed identity, and combined program information. |
+| `src/employee.py` | Employee dataclass, full name, proposed identity, combined program information, and new-employee validation. |
+| `src/input_validation.py` | Single-line text and length policy, mailbox syntax, exact calendar date parsing, and additional program validation. |
 | `src/username.py` | Name normalization, username generation, and collision resolution. |
 | `src/google_workspace.py` | Delegated read-only Directory API client, user and group address discovery, and connection diagnostics. |
 | `src/history.py` | CSV history persistence, schema upgrades, UUID assignment, reserved usernames, status updates, and history queries. |
@@ -120,7 +121,7 @@ The grouped nodes simplify the graph and omit some internal imports. For example
 | `GroupReviewSummary` / `GroupApprovalReport` | Immutable reconstructed review summary and aggregate reporting model. |
 | `ReportFile` / `ReportSummary` | Local report metadata and aggregated inventory statistics. |
 
-Username generation normalizes name input to ASCII alphanumeric components, choosing the first available base username, middle-initial alternative, or numeric suffix. Identity resolution uses the configured domain and normalized reserved addresses. History reservations remain relevant even when the associated onboarding is cancelled.
+Username generation normalizes name input to ASCII alphanumeric components, choosing the first available base username, middle-initial alternative, or numeric suffix. Candidate length is bounded to 64 characters, shortening the name portion when necessary. Identity resolution uses the configured domain and normalized reserved addresses, including two reserved Workspace usernames. History reservations remain relevant even when the associated onboarding is cancelled. New employee data is validated before directory lookup and again at the history append boundary; existing history reconstruction and row-reading behavior remain separate.
 
 The history module supplies UUIDs when creating new records. Its schema-upgrade helper fills missing fields or IDs and replaces duplicate onboarding IDs when a rewrite is needed. The console's history and task operations rely on those IDs being present and unique. A history row's displayed index is only a selection in the current list.
 

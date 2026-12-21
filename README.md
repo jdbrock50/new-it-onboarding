@@ -261,7 +261,7 @@ new-it-onboarding/
 | Component | Source |
 | --- | --- |
 | Entry point and main console | `src/main.py`, `src/console.py` |
-| Employee model and naming | `src/employee.py`, `src/username.py` |
+| Employee model, input validation, and naming | `src/employee.py`, `src/input_validation.py`, `src/username.py` |
 | Directory access | `src/google_workspace.py` |
 | Checklist generation and progress | `src/onboarding.py`, `src/checklist.py`, `src/task_progress.py` |
 | History and operational dashboards | `src/history.py`, `src/progress_dashboard.py`, `src/overdue_alerts.py` |

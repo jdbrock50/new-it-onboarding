@@ -134,6 +134,10 @@ If a collision is detected with an otherwise working connection, review the prop
 
 ## 4. Onboarding history and identity
 
+### Employee input rejected
+
+Check the first and last names, required text fields, personal email syntax, and exact YYYY-MM-DD start date for the new employee. Remove control or hidden formatting characters introduced by copy and paste. If the employee's legitimate name cannot produce an ASCII username under the current naming convention or their email requires unsupported syntax, request the approved manual identity workflow without changing the employee's actual details. A rejection at the new-employee validation gate occurs before directory lookup and does not create a checklist or history row. Existing records are not silently repaired or rewritten by these validations.
+
 ### No onboarding records found
 
 Confirm that you are in the intended repository directory and that the local history file exists:

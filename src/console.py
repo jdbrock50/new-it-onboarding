@@ -1,6 +1,7 @@
 """Console interface for the Shore IT Onboarding application."""
 
 import json
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import uuid4
@@ -14,7 +15,7 @@ from src.audit_summary import summarize_audit_events
 from src.checklist import create_checklist
 from src.config import GOOGLE_DOMAIN
 from src.console_reporting_dashboard import run_reporting_dashboard
-from src.employee import Employee
+from src.employee import Employee, validate_new_employee
 from src.google_workspace import (
     get_workspace_group_usernames,
     get_workspace_usernames,
@@ -32,6 +33,12 @@ from src.group_approval_reporting import (
     generate_group_approval_report,
 )
 from src.group_recommendations import recommend_groups
+from src.input_validation import (
+    clean_text,
+    parse_additional_programs,
+    parse_start_date,
+    validate_email,
+)
 from src.history import (
     VALID_STATUSES,
     get_existing_usernames,
@@ -49,7 +56,7 @@ from src.task_progress import (
     calculate_task_progress,
     set_task_completed,
 )
-from src.username import resolve_username
+from src.username import resolve_username, validate_required_name
 
 DEVICE_OPTIONS = {
     "1": "Chromebook",
@@ -101,21 +108,49 @@ def display_menu() -> None:
     print()
 
 
-def get_required_input(prompt: str) -> str:
-    """Prompt until the user enters a non-empty value."""
+def get_required_input(
+    prompt: str, validator: Callable[[str], str] = clean_text
+) -> str:
+    """Prompt until a nonempty, valid value is supplied."""
     while True:
-        value = input(prompt).strip()
-        if value:
-            return value
-        print("This field is required. Please try again.")
+        value = input(prompt)
+        if not value.strip():
+            print("This field is required. Please try again.")
+            continue
+        try:
+            return validator(value)
+        except ValueError as exc:
+            print(f"Invalid input: {exc} Please try again.")
+
+
+def get_optional_input(prompt: str) -> str:
+    """Accept an empty optional field or a validated single-line value."""
+    while True:
+        value = input(prompt)
+        if not value.strip():
+            return ""
+        try:
+            return clean_text(value)
+        except ValueError as exc:
+            print(f"Invalid input: {exc} Please try again.")
+
+
+def get_additional_programs() -> list[str]:
+    """Prompt until the optional program list satisfies the local policy."""
+    while True:
+        value = input("Additional programs (comma-separated, optional): ")
+        try:
+            return parse_additional_programs(value)
+        except ValueError as exc:
+            print(f"Invalid input: {exc} Please try again.")
 
 
 def get_start_date() -> date:
     """Prompt for and validate an employee start date."""
     while True:
-        value = input("Start date (YYYY-MM-DD): ").strip()
+        value = input("Start date (YYYY-MM-DD): ")
         try:
-            return date.fromisoformat(value)
+            return parse_start_date(value)
         except ValueError:
             print("Invalid date. Please use YYYY-MM-DD.")
 
@@ -148,6 +183,10 @@ def get_device_needs() -> list[str]:
             if choice.strip()
         ]
 
+        if not choices:
+            print("Please make a selection.")
+            continue
+
         if any(choice not in DEVICE_OPTIONS for choice in choices):
             print(
                 "Invalid selection. "
@@ -178,23 +217,20 @@ def collect_employee_information() -> Employee:
     print("=" * 60)
     print()
 
-    first_name = get_required_input("First name: ")
-    middle_name = input("Middle name (optional): ").strip()
-    last_name = get_required_input("Last name: ")
+    first_name = get_required_input(
+        "First name: ", lambda value: validate_required_name(value, "First name")
+    )
+    middle_name = get_optional_input("Middle name (optional): ")
+    last_name = get_required_input(
+        "Last name: ", lambda value: validate_required_name(value, "Last name")
+    )
     job_title = get_required_input("Position: ")
     department = get_required_input("Department: ")
     program = get_required_input("Primary program (enter None if not applicable): ")
-    additional_programs_text = input(
-        "Additional programs (comma-separated, optional): "
-    ).strip()
-    additional_programs = [
-        item.strip()
-        for item in additional_programs_text.split(",")
-        if item.strip()
-    ]
+    additional_programs = get_additional_programs()
     location = get_required_input("Location: ")
     supervisor = get_required_input("Supervisor: ")
-    personal_email = get_required_input("Personal email: ")
+    personal_email = get_required_input("Personal email: ", validate_email)
     start_date = get_start_date()
     device_needs = get_device_needs()
 
@@ -353,6 +389,11 @@ def display_group_recommendations(employee: Employee) -> None:
 def create_new_onboarding() -> None:
     """Create a new employee onboarding with required audit checkpoints."""
     employee = collect_employee_information()
+    try:
+        validate_new_employee(employee)
+    except ValueError:
+        print("Invalid employee information. No onboarding was created.")
+        return
     username, shore_email, verified, lookup_results = (
         _resolve_employee_email_with_details(employee)
     )
