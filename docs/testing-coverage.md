@@ -1,10 +1,10 @@
 # Testing and Coverage Assessment
 
-**Project:** Shore IT Onboarding  
-**Assessment date:** December 21, 2026  
-**Development branch:** `feature/production-readiness`  
-**Coverage checkpoint:** `a26d660d7c4feced1ac3c9ae72e77603529f9860`  
-**Assessment status:** Local regression validation complete; cross-platform CI validation pending.
+- **Project:** Shore IT Onboarding
+- **Assessment date:** December 21, 2026
+- **Development branch:** `feature/production-readiness`
+- **Coverage checkpoint:** `a26d660d7c4feced1ac3c9ae72e77603529f9860`
+- **Assessment status:** Local regression validation complete; cross-platform CI validation pending.
 
 ## Purpose and scope
 
@@ -182,10 +182,18 @@ generated coverage reports, local employee data, or credentials to the repositor
 
 ## Coverage enforcement and follow-up
 
-The next milestone is to enforce a **99.00% minimum combined coverage threshold**
-in the CI test jobs, with branch coverage included. This is a proposed gate, not
-an already configured or verified requirement. Require the normal test and lint
-checks to succeed and confirm the full CI matrix before merging.
+The production-readiness CI workflow sets a **99.00% minimum combined coverage
+threshold** in each Windows and Ubuntu job for Python 3.12 and 3.13. The pytest
+command includes branch coverage, treats warnings as errors, and reports skipped
+tests. Dependency consistency and Ruff checks must also pass.
+
+The workflow retains JSON and XML coverage reports as uniquely named matrix-job
+artifacts for 14 days, including reports from failed test or coverage runs when
+available. It does not upload employee records, credentials, or generated
+onboarding reports.
+
+Cross-platform execution of this new gate is pending. Confirm the full CI matrix
+before merging.
 
 A separate security-hardening phase remains necessary. Source review during the
 testing work identified issues to investigate, including consistent normalized

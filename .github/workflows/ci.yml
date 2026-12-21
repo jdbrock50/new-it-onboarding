@@ -1,4 +1,3 @@
-
 name: Continuous Integration
 
 on:
@@ -61,5 +60,27 @@ jobs:
       - name: Run Ruff linting
         run: python -m ruff check .
 
-      - name: Run automated tests
-        run: python -m pytest -q -ra
+      - name: Prepare coverage report directory
+        run: python -c "from pathlib import Path; Path('output').mkdir(exist_ok=True)"
+
+      - name: Run automated tests and enforce coverage
+        id: tests
+        run: >-
+          python -m pytest -q -ra -W error
+          --cov=src
+          --cov-branch
+          --cov-fail-under=99
+          --cov-report=term-missing
+          --cov-report=xml:output/coverage.xml
+          --cov-report=json:output/coverage.json
+
+      - name: Upload coverage reports
+        if: ${{ !cancelled() && (steps.tests.outcome == 'success' || steps.tests.outcome == 'failure') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-${{ matrix.os }}-python-${{ matrix.python-version }}
+          path: |
+            output/coverage.xml
+            output/coverage.json
+          if-no-files-found: warn
+          retention-days: 14
