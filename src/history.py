@@ -3,8 +3,7 @@
 
 import csv
 import json
-import os
-from tempfile import NamedTemporaryFile
+from io import StringIO
 from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import uuid4
@@ -13,6 +12,7 @@ from src.audit import AuditWriteError, record_audit_event
 from src.config import GOOGLE_DOMAIN
 from src.employee import Employee, employee_from_history, validate_new_employee
 from src.input_validation import clean_text, validate_email
+from src.local_storage import atomic_write_bytes, regular_file_exists
 from src.onboarding import generate_onboarding_tasks
 from src.task_progress import apply_task_progress
 from src.username import RESERVED_USERNAMES
@@ -99,14 +99,19 @@ def save_onboarding_record(
     if domain.lower() != GOOGLE_DOMAIN.lower() or local.lower() in RESERVED_USERNAMES:
         raise ValueError("A valid, nonreserved Shore email address is required.")
 
-    DATA_DIR.mkdir(exist_ok=True)
-
-    file_exists = HISTORY_FILE.exists()
     timestamp = current_timestamp()
 
     resolved_onboarding_id = (
         str(uuid4()) if onboarding_id is None else onboarding_id
     )
+
+    if clean_text(resolved_onboarding_id) != resolved_onboarding_id:
+        raise ValueError("Onboarding ID must be canonical.")
+
+    existing_fields, records = _read_history_snapshot()
+    _prepare_schema(existing_fields, records, repair_duplicates=False)
+    if any(row["onboarding_id"].strip() == resolved_onboarding_id for row in records):
+        raise ValueError("Onboarding ID already exists.")
 
     record = {
         "created_at": timestamp,
@@ -131,106 +136,89 @@ def save_onboarding_record(
         ),
     }
 
-    if file_exists:
-        ensure_current_schema()
+    # Legacy preparation and the new row become visible together or not at all.
+    return write_onboarding_history([*records, record])
 
-    with HISTORY_FILE.open(
-        "a",
-        newline="",
-        encoding="utf-8",
-    ) as file:
-        writer = csv.DictWriter(
-            file,
-            fieldnames=FIELDNAMES,
-        )
 
-        if not file_exists:
-            writer.writeheader()
-
-        writer.writerow(record)
-
-    return HISTORY_FILE
+def _read_history_snapshot() -> tuple[list[str], list[dict[str, str]]]:
+    """Read known CSV columns without silently dropping malformed data."""
+    if not regular_file_exists(HISTORY_FILE):
+        return [], []
+    try:
+        with HISTORY_FILE.open(newline="", encoding="utf-8") as file:
+            reader = csv.DictReader(file, strict=True)
+            fields = reader.fieldnames or []
+            if (not fields or len(fields) != len(set(fields))
+                    or not set(fields).issubset(FIELDNAMES)):
+                raise ValueError("History schema requires review.")
+            records = list(reader)
+    except csv.Error as exc:
+        raise ValueError("History row content requires review.") from exc
+    if any(
+        set(record) != set(fields)
+        or any(not isinstance(value, str) for value in record.values())
+        for record in records
+    ):
+        raise ValueError("History row content requires review.")
+    return fields, records
 
 
 def load_onboarding_history() -> list[dict[str, str]]:
-    """Load all onboarding history records."""
-
-    if not HISTORY_FILE.exists():
-        return []
-
-    with HISTORY_FILE.open(
-        newline="",
-        encoding="utf-8",
-    ) as file:
-        return list(csv.DictReader(file))
+    """Load well-formed history without modifying the file."""
+    return _read_history_snapshot()[1]
 
 
-def write_onboarding_history(
-    records: list[dict[str, str]],
-) -> Path:
-    """Write the CSV through a same-directory temporary file and atomic replacement."""
-    HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
-    temporary: Path | None = None
-    try:
-        with NamedTemporaryFile(
-            mode="w", newline="", encoding="utf-8", dir=HISTORY_FILE.parent,
-            prefix=f".{HISTORY_FILE.name}.", suffix=".tmp", delete=False,
-        ) as file:
-            temporary = Path(file.name)
-            writer = csv.DictWriter(
-                file,
-                fieldnames=FIELDNAMES,
-                extrasaction="ignore",
-            )
-            writer.writeheader()
-            for record in records:
-                complete_record = {
-                    field: record.get(field, "")
-                    for field in FIELDNAMES
-                }
-                writer.writerow(complete_record)
-            file.flush()
-            os.fsync(file.fileno())
-        os.replace(temporary, HISTORY_FILE)
-        temporary = None
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
+def write_onboarding_history(records: list[dict[str, str]]) -> Path:
+    """Serialize and synchronize a complete CSV before atomic replacement."""
+    stream = StringIO(newline="")
+    writer = csv.DictWriter(stream, fieldnames=FIELDNAMES)
+    writer.writeheader()
+    for record in records:
+        if not isinstance(record, dict) or any(
+            key not in FIELDNAMES or not isinstance(value, str)
+            for key, value in record.items()
+        ):
+            raise ValueError("Invalid history row.")
+        writer.writerow(record)
+    atomic_write_bytes(HISTORY_FILE, stream.getvalue().encode("utf-8"))
     return HISTORY_FILE
 
 
-def ensure_current_schema() -> None:
-    """Upgrade history records with stable IDs and current columns."""
-
-    if not HISTORY_FILE.exists():
-        return
-
-    records = load_onboarding_history()
-
-    with HISTORY_FILE.open(
-        newline="",
-        encoding="utf-8",
-    ) as file:
-        reader = csv.DictReader(file)
-        existing_fields = reader.fieldnames or []
-
+def _prepare_schema(
+    existing_fields: list[str], records: list[dict[str, str]], *,
+    repair_duplicates: bool,
+) -> bool:
+    """Prepare legacy data in memory, preserving all recognized fields."""
     needs_rewrite = existing_fields != FIELDNAMES
+    allocated = {
+        record.get("onboarding_id", "").strip()
+        for record in records
+        if record.get("onboarding_id", "").strip()
+    }
     existing_ids: set[str] = set()
-
     for record in records:
         if not record.get("updated_at"):
             record["updated_at"] = record.get("created_at", "")
             needs_rewrite = True
 
-        onboarding_id = (record.get("onboarding_id") or "").strip()
+        onboarding_id = record.get("onboarding_id", "").strip()
+        if onboarding_id in existing_ids and not repair_duplicates:
+            raise ValueError("History contains ambiguous onboarding IDs.")
         if not onboarding_id or onboarding_id in existing_ids:
             onboarding_id = str(uuid4())
+            if onboarding_id in allocated:
+                raise ValueError("Generated onboarding ID already exists.")
+            allocated.add(onboarding_id)
             record["onboarding_id"] = onboarding_id
             needs_rewrite = True
-
         existing_ids.add(onboarding_id)
+    return needs_rewrite
 
-    if needs_rewrite:
+
+def ensure_current_schema() -> None:
+    """Explicit legacy migration; back up linked records before repairing IDs."""
+    fields, records = _read_history_snapshot()
+    if fields and _prepare_schema(fields, records, repair_duplicates=True):
         write_onboarding_history(records)
 
 
@@ -347,6 +335,7 @@ def update_onboarding_status(
 
     # Read the exact current CSV schema without invoking the legacy repair path.
     # A duplicate header can otherwise collapse distinct columns into one key.
+    regular_file_exists(HISTORY_FILE)
     with HISTORY_FILE.open(newline="", encoding="utf-8") as file:
         reader = csv.DictReader(file, strict=True)
         if reader.fieldnames != FIELDNAMES:

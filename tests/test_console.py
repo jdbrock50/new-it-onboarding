@@ -162,7 +162,8 @@ def test_create_onboarding_uses_resolved_email_everywhere(capsys):
     resolved_email = "jmercado1@shorecollaborative.org"
     captured_tasks = []
 
-    def fake_create_checklist(received_employee, tasks, *, shore_email, onboarding_id):
+    def fake_create_checklist(received_employee, tasks, *, shore_email, onboarding_id, replace_existing):
+        assert replace_existing is False
         assert received_employee is employee
         assert shore_email == resolved_email
         assert UUID(onboarding_id).version == 4

@@ -166,7 +166,7 @@ When a directory lookup fails, the proposed username is not fully verified. The 
 | Path | Contents |
 | --- | --- |
 | `data/onboarding_history.csv` | Employee onboarding history, identity fields, unique onboarding IDs, status, and timestamps. |
-| `data/onboarding_audit.jsonl` | Structured, append-style audit events, including verification, onboarding, status and task change authorization/outcomes, and review decisions. |
+| `data/onboarding_audit.jsonl` | Structured audit events, added by byte-preserving atomic snapshot replacement, including verification, onboarding, status and task change authorization/outcomes, and review decisions. |
 | `data/task_progress.json` | Persisted task completion state keyed by onboarding ID and task ID. |
 | `output/` | Generated text checklists and locally generated coverage artifacts. |
 | `reports/` | Exported audit-event, audit-summary, and group-approval CSV reports. |

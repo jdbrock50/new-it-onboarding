@@ -8,7 +8,7 @@ from unittest import TestCase
 from unittest.mock import patch
 from uuid import UUID
 
-from src import audit, history, task_progress
+from src import audit, history, local_storage, task_progress
 from src.employee import Employee, employee_from_history
 from src.onboarding import OnboardingTask, generate_onboarding_tasks
 
@@ -228,7 +228,14 @@ class TestStatusSecurity(TestCase):
 
     def test_replace_failure_preserves_history_and_records_failure(self):
         before = history.HISTORY_FILE.read_bytes()
-        with patch.object(history.os, "replace", side_effect=OSError("Fictional failure")):
+        real_replace = local_storage.os.replace
+
+        def fail_history_only(source, destination):
+            if destination == history.HISTORY_FILE:
+                raise OSError("Fictional failure")
+            return real_replace(source, destination)
+
+        with patch.object(local_storage.os, "replace", side_effect=fail_history_only):
             with self.assertRaises(history.StatusWriteError):
                 self.change(self.record, "In Progress")
         self.assertEqual(history.HISTORY_FILE.read_bytes(), before)
@@ -261,7 +268,14 @@ class TestStatusSecurity(TestCase):
 
     def test_failed_temporary_file_creation_does_not_modify_history(self):
         before = history.HISTORY_FILE.read_bytes()
-        with patch.object(history, "NamedTemporaryFile", side_effect=OSError):
+        create_temporary = local_storage.tempfile.NamedTemporaryFile
+
+        def fail_history_only(*args, **kwargs):
+            if kwargs.get("prefix") == f".{history.HISTORY_FILE.name}.":
+                raise OSError("Fictional failure")
+            return create_temporary(*args, **kwargs)
+
+        with patch.object(local_storage.tempfile, "NamedTemporaryFile", side_effect=fail_history_only):
             with self.assertRaises(history.StatusWriteError):
                 self.change(self.record, "In Progress")
         self.assertEqual(history.HISTORY_FILE.read_bytes(), before)

@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from src import audit, overdue_alerts, task_progress
+from src import audit, local_storage, overdue_alerts, task_progress
 from src.audit_filters import filter_audit_events
 from src.onboarding import OnboardingTask
 from src.progress_dashboard import build_progress_dashboard
@@ -137,7 +137,7 @@ class TestTaskProgressWriteIntegrity(TestCase):
         before = self.path.read_bytes()
 
         with patch.object(
-            task_progress.tempfile,
+            local_storage.tempfile,
             "NamedTemporaryFile",
             side_effect=PermissionError("simulated temporary-file failure"),
         ) as create_temp:
@@ -163,7 +163,7 @@ class TestTaskProgressWriteIntegrity(TestCase):
             self.assertIs(saved["completed"], False)
             raise PermissionError("simulated replacement failure")
 
-        with patch.object(task_progress.os, "replace", side_effect=fail_replace):
+        with patch.object(local_storage.os, "replace", side_effect=fail_replace):
             with self.assertRaisesRegex(PermissionError, "replacement failure"):
                 task_progress.set_task_completed("stable-id", self.task, False, self.path)
 

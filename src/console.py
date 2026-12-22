@@ -399,9 +399,14 @@ def create_new_onboarding() -> None:
     except ValueError:
         print("Invalid employee information. No onboarding was created.")
         return
-    username, shore_email, verified, lookup_results = (
-        _resolve_employee_email_with_details(employee)
-    )
+    try:
+        username, shore_email, verified, lookup_results = (
+            _resolve_employee_email_with_details(employee)
+        )
+    except (OSError, ValueError, TypeError) as exc:
+        print(f"Unable to resolve employee identity ({type(exc).__name__}).")
+        print("Review local history before retrying. No onboarding was created.")
+        return
 
     if not _record_required_audit_event(
         "verification_completed",
@@ -501,45 +506,63 @@ def create_new_onboarding() -> None:
         print("Onboarding cancelled.")
         return
 
-    # A durable authorization event must exist before creating any records.
+    # Correlate creation authorization and outcome with the permanent ID.
+    onboarding_id = str(uuid4())
+    creation_details = {
+        "onboarding_id": onboarding_id,
+        "verification_complete": verified,
+        "override_approved": not verified,
+        "administrator_name": administrator_name,
+    }
     if not _record_required_audit_event(
         "onboarding_creation_authorized",
         shore_email=shore_email,
-        details={
-            "verification_complete": verified,
-            "override_approved": not verified,
-            "administrator_name": administrator_name,
-        },
+        details=creation_details,
     ):
         return
 
-    onboarding_id = str(uuid4())
-    tasks = generate_onboarding_tasks(employee, shore_email=shore_email)
-    checklist_path = create_checklist(
-        employee,
-        tasks,
-        shore_email=shore_email,
-        onboarding_id=onboarding_id,
-    )
-    history_path = save_onboarding_record(
-        employee,
-        shore_email=shore_email,
-        onboarding_id=onboarding_id,
-    )
+    stage = "checklist"
+    try:
+        tasks = generate_onboarding_tasks(employee, shore_email=shore_email)
+        checklist_path = create_checklist(
+            employee,
+            tasks,
+            shore_email=shore_email,
+            onboarding_id=onboarding_id,
+            replace_existing=False,
+        )
+        stage = "history"
+        history_path = save_onboarding_record(
+            employee,
+            shore_email=shore_email,
+            onboarding_id=onboarding_id,
+        )
+    except (OSError, ValueError, TypeError, csv.Error) as exc:
+        _record_required_audit_event(
+            "onboarding_creation_failed",
+            shore_email=shore_email,
+            details={
+                **creation_details, "stage": stage,
+                "error_type": type(exc).__name__,
+            },
+        )
+        print(f"Unable to complete onboarding creation ({type(exc).__name__}).")
+        print("WARNING: Checklist/history may already exist; review them manually.")
+        print(f"Onboarding ID: {onboarding_id}")
+        return
 
     # This event follows the side effects: it must never claim success early.
     if not _record_required_audit_event(
         "onboarding_created",
         shore_email=shore_email,
         details={
-            "verification_complete": verified,
-            "override_approved": not verified,
-            "administrator_name": administrator_name,
+            **creation_details,
             "checklist_path": str(checklist_path),
             "history_path": str(history_path),
         },
     ):
         print("WARNING: Checklist/history may already exist; review them manually.")
+        print(f"Onboarding ID: {onboarding_id}")
         return
 
     print()

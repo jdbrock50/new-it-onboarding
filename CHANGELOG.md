@@ -50,6 +50,11 @@ individual introduction dates have not been reconstructed.
 
 ### Fixed
 
+- Added synchronized, link-aware atomic replacements for CSV history, task progress JSON and the logically append-only audit JSONL log. Creation publishes legacy schema preparation and the new row together; malformed snapshots and ambiguous existing IDs block creation.
+- Added whole-snapshot task progress validation, duplicate-key JSON rejection, preservation of existing audit bytes, and correlated creation failure outcomes. Per-file replacement does not provide a multi-store transaction or concurrency control.
+- Synchronized checklist temporary files before replacement and expanded failure-injection tests to verify original-file preservation and cleanup.
+
+
 - Hardened local group approval creation and audit replay with validated mailbox identifiers, bounded single-line attribution and reasons, strict counts, creation-snapshot group metadata, and rejection of orphaned or unsupported lifecycle events.
 - Required a current, previously audited review snapshot for decision, completion, and reopening writes. Reports now validate one audit snapshot; ambiguous onboarding IDs and missing restored employee identities block the console review workflow.
 

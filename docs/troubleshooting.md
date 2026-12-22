@@ -153,7 +153,7 @@ An empty new deployment can legitimately have no records. An empty list in an ex
 
 ### Missing or duplicate onboarding ID
 
-The history module provides schema migration during selected write workflows, not a standalone console migration command. The checklist and group review features require a valid onboarding ID. Preserve a verified backup and have a maintainer assess legacy columns, missing IDs, and duplicate IDs before running a controlled migration.
+Creation prepares known legacy columns and missing IDs before a single atomic CSV replacement; ambiguous existing IDs or malformed/unknown columns now block creation. The explicit legacy migration helper retains duplicate-ID repair for controlled maintenance, not as a standalone console command. The checklist and group review features require a valid onboarding ID. Preserve a verified backup and have a maintainer assess legacy columns, missing IDs, and duplicate IDs before running a controlled migration.
 
 Do not manually invent a new onboarding ID to bypass a failed review restoration. The original identity may be referenced by audit events and progress files; changing it independently can break those associations.
 
@@ -165,14 +165,18 @@ Use option 5 for permitted status changes. Completed records must first reopen t
 
 ### Creation stopped after writing files
 
-A creation authorization event can exist without an onboarding-created event, and a checklist or history record may already have been written before a final failure.
+A creation authorization event can exist without an onboarding-created event. When possible, a failed creation records `onboarding_creation_failed` with the failed stage. The console displays the permanent onboarding ID for reconciliation; a checklist or history record may already exist. An outcome audit failure does not roll back previous file operations.
 
 1. Stop repeating the creation action.
 2. Preserve the affected history, audit, checklist, and progress files.
-3. Determine whether the authorization, checklist, history row, and completion event exist for the intended employee.
+3. Use the onboarding ID to determine whether the authorization, checklist, history row, and success or failure outcome exist for the intended employee.
 4. Reconcile the recorded state with an authorized maintainer before retrying or repairing anything.
 
 Do not discard audit events to make a subsequent retry appear successful.
+
+### Local persistence rejected or replacement failed
+
+History, progress, and audit reads reject detected links and nonordinary storage files. Their writers synchronize a temporary snapshot before replacement; a failed replacement does not truncate the previous destination. Windows file locks, insufficient space, permissions and malformed input can still prevent writes. Use a trusted local directory, close other applications that hold the files open, verify permissions and available space, preserve the originals and any remaining temporary files, and escalate unresolved errors. Do not bypass the link checks or delete temporary files while an operation is still running.
 
 ## 5. Task progress and dashboards
 
@@ -204,7 +208,7 @@ The overdue alert builder normally includes upcoming incomplete work within seve
 
 ### Audit access or malformed audit history
 
-The audit module appends structured JSON Lines events and can fail if the file is not writable or cannot be parsed. Group approval restoration relies on the event sequence being consistent.
+The audit module validates the existing JSON Lines snapshot and adds events by atomic file replacement. It refuses to extend invalid JSON, duplicate object keys or nonobject events. A damaged audit file can block any workflow that requires an audit write. Preserve the original file, stop further writes, and have a maintainer reconcile the data from trusted backups. Group approval restoration relies on the event sequence being consistent.
 
 If audit-backed writes fail or the audit cannot be read:
 

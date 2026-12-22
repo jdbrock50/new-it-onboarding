@@ -118,7 +118,7 @@ At the final confirmation, enter Y or Yes to create the local onboarding or decl
 
 On success, the application displays the proposed Shore email, generated text checklist path, and onboarding history path. The new history record starts with status Pending and a unique onboarding ID.
 
-If the application warns that checklist or history files may already exist after an audit failure, inspect the saved files and audit events before repeating the creation action.
+If creation stops after authorization, record the displayed onboarding ID and inspect the checklist, history and correlated audit authorization and outcome before retrying. A checklist can exist without a history row, and a history row can exist without a success audit. New creation refuses to overwrite a checklist already present for its ID. The application preserves those records rather than attempting automatic rollback. Malformed or unsafe local storage blocks relevant operations; contact a maintainer rather than replacing or editing the files yourself.
 
 ## 4. View onboarding records (options 2, 3, and 4)
 

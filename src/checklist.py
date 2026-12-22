@@ -45,26 +45,28 @@ def _is_unsafe_link(metadata: os.stat_result) -> bool:
     )
 
 
-def _validate_destination(path: Path) -> None:
-    """Only replace a missing destination or a regular, unlinked file."""
+def _validate_destination(path: Path) -> bool:
+    """Return whether a regular, unlinked destination exists; reject other types."""
     try:
         metadata = path.lstat()
     except FileNotFoundError:
-        return
+        return False
 
     if _is_unsafe_link(metadata) or not stat.S_ISREG(metadata.st_mode):
         raise OSError("Checklist destination must be an ordinary file.")
     if metadata.st_nlink > 1:
         raise OSError("Checklist destination must not have multiple hard links.")
+    return True
 
 
-def _write_checklist(path: Path, text: str) -> None:
+def _write_checklist(path: Path, text: str, *, replace_existing: bool) -> None:
     """Write via a private temporary file and replace only after a successful write.
 
     The output directory and its ancestors must be controlled by the operator.
     These checks are not a defense against concurrent directory substitution.
     """
-    _validate_destination(path)
+    if _validate_destination(path) and not replace_existing:
+        raise FileExistsError("Checklist already exists for this onboarding ID.")
     temporary: Path | None = None
     try:
         with NamedTemporaryFile(
@@ -77,6 +79,8 @@ def _write_checklist(path: Path, text: str) -> None:
         ) as handle:
             temporary = Path(handle.name)
             handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
 
         os.replace(temporary, path)
     finally:
@@ -90,6 +94,7 @@ def create_checklist(
     shore_email: str | None = None,
     *,
     onboarding_id: str,
+    replace_existing: bool = True,
 ) -> Path:
     """Create or regenerate one onboarding's UTF-8 text checklist."""
 
@@ -147,6 +152,6 @@ def create_checklist(
 
         lines.append("")
 
-    _write_checklist(output_path, "\n".join(lines))
+    _write_checklist(output_path, "\n".join(lines), replace_existing=replace_existing)
 
     return output_path
