@@ -1,6 +1,6 @@
 """Console interface for the Shore IT Onboarding application."""
 
-import json
+import csv
 from collections.abc import Callable
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -15,7 +15,7 @@ from src.audit_summary import summarize_audit_events
 from src.checklist import create_checklist
 from src.config import GOOGLE_DOMAIN
 from src.console_reporting_dashboard import run_reporting_dashboard
-from src.employee import Employee, validate_new_employee
+from src.employee import Employee, employee_from_history, validate_new_employee
 from src.google_workspace import (
     get_workspace_group_usernames,
     get_workspace_usernames,
@@ -40,13 +40,18 @@ from src.input_validation import (
     validate_email,
 )
 from src.history import (
+    ACTIVE_STATUSES,
     VALID_STATUSES,
+    StatusOutcomeAuditError,
+    StatusPolicyError,
+    StatusWriteError,
     get_existing_usernames,
     get_pending_onboardings,
     get_upcoming_hires,
     load_onboarding_history,
     save_onboarding_record,
     update_onboarding_status,
+    validate_status_transition,
 )
 from src.onboarding import generate_onboarding_tasks
 from src.overdue_alerts import build_overdue_alerts
@@ -814,12 +819,16 @@ def select_new_status() -> str | None:
 
 
 def update_status() -> None:
-    """Allow the user to update an onboarding status."""
+    """Request an attributed, audited change to a selected onboarding record."""
     print()
     print("UPDATE ONBOARDING STATUS")
     print("=" * 60)
 
-    records = load_onboarding_history()
+    try:
+        records = load_onboarding_history()
+    except (OSError, ValueError, csv.Error) as exc:
+        print(f"Unable to read onboarding history ({type(exc).__name__}).")
+        return
     if not records:
         print()
         print("No onboarding records found.")
@@ -827,7 +836,6 @@ def update_status() -> None:
 
     display_records(records)
     record_number = select_history_record(records)
-
     if record_number is None:
         print()
         print("Status update cancelled.")
@@ -835,14 +843,10 @@ def update_status() -> None:
 
     selected_record = records[record_number - 1]
     full_name = get_record_full_name(selected_record)
-
     print()
     print("-" * 60)
     print(f"Employee: {full_name}")
-    print(
-        "Current Status: "
-        f"{selected_record.get('status', '')}"
-    )
+    print(f"Current Status: {selected_record.get('status', '')}")
 
     new_status = select_new_status()
     if new_status is None:
@@ -850,55 +854,53 @@ def update_status() -> None:
         print("Status update cancelled.")
         return
 
+    try:
+        validate_status_transition(selected_record.get("status", ""), new_status)
+    except ValueError as exc:
+        print(f"{exc} No status change was made.")
+        return
+
     print()
     confirmation = input(
         f"Change status to '{new_status}'? (Y/N): "
     ).strip().lower()
-
     if confirmation not in {"y", "yes"}:
         print()
         print("Status update cancelled.")
         return
 
-    updated_record = update_onboarding_status(
-        record_number,
-        new_status,
-    )
+    administrator_name = get_required_input("Administrator name: ")
+    change_reason = get_required_input("Status change reason: ")
+    try:
+        updated_record = update_onboarding_status(
+            selected_record,
+            new_status,
+            administrator_name=administrator_name,
+            change_reason=change_reason,
+        )
+    except StatusOutcomeAuditError:
+        print("WARNING: Status was saved, but the outcome audit could not be recorded.")
+        print("Review history and audit records before retrying.")
+        return
+    except AuditWriteError:
+        print("Status change authorization could not be audited. No status change was made.")
+        return
+    except StatusWriteError:
+        print("Unable to save status change. Review history and audit records before retrying.")
+        return
+    except (ValueError, OSError, TypeError, csv.Error) as exc:
+        print(f"Status update rejected ({type(exc).__name__}). No status change was made.")
+        # Policy and consistency violations have operator-readable, non-sensitive
+        # messages; IO and malformed data errors should not expose raw paths/data.
+        if isinstance(exc, StatusPolicyError):
+            print(str(exc))
+        return
 
     print()
     print("Onboarding status updated successfully.")
     print(f"Employee: {get_record_full_name(updated_record)}")
     print(f"Status: {updated_record['status']}")
     print(f"Updated: {updated_record['updated_at']}")
-
-
-def employee_from_history(record: dict[str, str]) -> Employee:
-    """Reconstruct an employee from an existing history row."""
-    devices = [item.strip() for item in record.get("devices", "").split(",")]
-    try:
-        additional_programs = json.loads(record.get("additional_programs") or "[]")
-    except (ValueError, TypeError):
-        additional_programs = []
-    if not isinstance(additional_programs, list):
-        additional_programs = []
-    additional_programs = [
-        value.strip() for value in additional_programs
-        if isinstance(value, str) and value.strip()
-    ]
-    return Employee(
-        first_name=record["first_name"],
-        middle_name=record.get("middle_name", ""),
-        last_name=record["last_name"],
-        job_title=record["position"],
-        program=record["program"],
-        department=record.get("department", ""),
-        additional_programs=additional_programs,
-        location=record["location"],
-        supervisor=record["supervisor"],
-        start_date=date.fromisoformat(record["start_date"]),
-        personal_email=record["personal_email"],
-        device_needs=[item for item in devices if item and item.lower() != "none"],
-    )
 
 
 def manage_onboarding_checklist() -> None:
@@ -925,6 +927,16 @@ def manage_onboarding_checklist() -> None:
     onboarding_id = record.get("onboarding_id", "").strip()
     if not onboarding_id:
         print("This record has no onboarding ID. No changes were made.")
+        return
+    if sum(
+        (candidate.get("onboarding_id") or "").strip() == onboarding_id
+        for candidate in records
+    ) != 1:
+        print("This onboarding ID is ambiguous. No changes were made.")
+        return
+    if record.get("status") not in ACTIVE_STATUSES:
+        print("Checklist changes require a Pending or In Progress onboarding.")
+        print("Reopen or reactivate the record through the status menu first.")
         return
     try:
         employee = employee_from_history(record)
@@ -970,26 +982,41 @@ def manage_onboarding_checklist() -> None:
             print("No changes made.")
             continue
 
-        # Authorization audit is written before changing persisted task state.
+        # Correlate authorization and outcome without treating intent as success.
+        audit_details = {
+            "change_id": str(uuid4()),
+            "onboarding_id": onboarding_id,
+            "task_category": task.category,
+            "task_description": task.description,
+            "previous_completed": task.completed,
+            "requested_completed": new_state,
+        }
         if not _record_required_audit_event(
             "task_progress_change_authorized",
             shore_email=record.get("shore_email", ""),
-            details={
-                "onboarding_id": onboarding_id,
-                "task_category": task.category,
-                "task_description": task.description,
-                "previous_completed": task.completed,
-                "requested_completed": new_state,
-            },
+            details=audit_details,
         ):
             return
         try:
             set_task_completed(onboarding_id, task, new_state)
         except (OSError, ValueError, TypeError) as exc:
+            _record_required_audit_event(
+                "task_progress_change_failed",
+                shore_email=record.get("shore_email", ""),
+                details={**audit_details, "error_type": type(exc).__name__},
+            )
             print(f"Unable to save task progress ({type(exc).__name__}).")
-            print("The authorization was audited, but the change was not saved.")
+            print("The authorization was audited. Verify stored progress before retrying.")
             return
         task.completed = new_state
+        if not _record_required_audit_event(
+            "task_progress_changed",
+            shore_email=record.get("shore_email", ""),
+            details=audit_details,
+        ):
+            print("WARNING: Progress was saved, but the outcome audit could not be recorded.")
+            print("The text checklist was not regenerated. Review local records before retrying.")
+            return
         print(f"Task marked {label}.")
         try:
             path = create_checklist(

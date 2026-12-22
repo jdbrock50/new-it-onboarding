@@ -419,10 +419,15 @@ class TestConsoleWorkflowIntegrity(TestCase):
                 )
 
                 save.assert_called_once_with(ONBOARDING_ID, task, True)
-                audit.assert_called_once_with(
-                    "task_progress_change_authorized",
-                    employee_email=EMPLOYEE_EMAIL,
-                    details={
+                self.assertEqual(audit.call_count, 2)
+                authorized, failed = audit.call_args_list
+                self.assertEqual(authorized.args, ("task_progress_change_authorized",))
+                self.assertEqual(authorized.kwargs["employee_email"], EMPLOYEE_EMAIL)
+                details = authorized.kwargs["details"]
+                self.assertEqual(
+                    details,
+                    {
+                        "change_id": details["change_id"],
                         "onboarding_id": ONBOARDING_ID,
                         "task_category": "Security",
                         "task_description": "Verify MFA",
@@ -430,10 +435,15 @@ class TestConsoleWorkflowIntegrity(TestCase):
                         "requested_completed": True,
                     },
                 )
+                self.assertEqual(failed.args, ("task_progress_change_failed",))
+                self.assertEqual(
+                    failed.kwargs["details"],
+                    {**details, "error_type": exception_type.__name__},
+                )
                 self.assertIn(
                     f"Unable to save task progress ({exception_type.__name__}).", output
                 )
-                self.assertIn("The authorization was audited, but the change was not saved.", output)
+                self.assertIn("The authorization was audited. Verify stored progress before retrying.", output)
                 self.assertNotIn("Task marked complete.", output)
                 self.assertFalse(task.completed)
                 self.operation("create_checklist").assert_not_called()
@@ -454,7 +464,7 @@ class TestConsoleWorkflowIntegrity(TestCase):
                 self.operation("set_task_completed").assert_called_once_with(
                     ONBOARDING_ID, task, True
                 )
-                self.operation("record_audit_event").assert_called_once()
+                self.assertEqual(self.operation("record_audit_event").call_count, 2)
                 self.operation("create_checklist").assert_called_once()
                 self.assertEqual(
                     self.operation("create_checklist").call_args.args[1], tasks

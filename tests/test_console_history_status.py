@@ -368,7 +368,7 @@ class TestConsoleHistoryStatus(TestCase):
         for answer in ("", "N", "no", "maybe", "Y please"):
             with self.subTest(answer=answer):
                 _, output, prompts = self.run_console_function(
-                    console.update_status, ["1", "3", answer]
+                    console.update_status, ["2", "3", answer]
                 )
 
                 self.assertEqual(
@@ -394,12 +394,15 @@ class TestConsoleHistoryStatus(TestCase):
         self.allow_update(updated)
 
         result, output, prompts = self.run_console_function(
-            console.update_status, ["2", "3", " YES "]
+            console.update_status, ["2", "3", " YES ", "Test Admin", "Work verified"]
         )
 
         self.assertIsNone(result)
         self.history.assert_called_once_with()
-        self.update.assert_called_once_with(2, "Completed")
+        self.update.assert_called_once_with(
+            self.records[1], "Completed", administrator_name="Test Admin",
+            change_reason="Work verified",
+        )
         self.assertIn(SUCCESS_MESSAGE, output)
         self.assertIn("Employee: Riley Chen", output.splitlines())
         self.assertIn("Current Status: In Progress", output.splitlines())
@@ -412,6 +415,8 @@ class TestConsoleHistoryStatus(TestCase):
                 call(RECORD_PROMPT),
                 call(STATUS_PROMPT),
                 call("Change status to 'Completed'? (Y/N): "),
+                call("Administrator name: "),
+                call("Status change reason: "),
             ],
         )
         self.assertEqual(self.records, before)
@@ -422,10 +427,13 @@ class TestConsoleHistoryStatus(TestCase):
         self.allow_update(updated)
 
         _, output, _ = self.run_console_function(
-            console.update_status, ["1", "4", "y"]
+            console.update_status, ["1", "4", "y", "Test Admin", "Cancelled by HR"]
         )
 
-        self.update.assert_called_once_with(1, "Cancelled")
+        self.update.assert_called_once_with(
+            self.records[0], "Cancelled", administrator_name="Test Admin",
+            change_reason="Cancelled by HR",
+        )
         self.assertIn("Status: Cancelled", output.splitlines())
         self.assertIn(SUCCESS_MESSAGE, output)
         self.assertNotIn(CANCEL_MESSAGE, output)
@@ -436,16 +444,19 @@ class TestConsoleHistoryStatus(TestCase):
         self.allow_update(updated)
 
         _, output, _ = self.run_console_function(
-            console.update_status, ["0", "abc", "1", "9", "2", "Y"]
+            console.update_status, ["0", "abc", "1", "9", "2", "Y", "Test Admin", "Work started"]
         )
 
         self.assertIn("Employee number is out of range.", output)
         self.assertIn("Please enter a valid employee number.", output)
         self.assertIn("Please choose an option from 1 through 5.", output)
-        self.update.assert_called_once_with(1, "In Progress")
+        self.update.assert_called_once_with(
+            self.records[0], "In Progress", administrator_name="Test Admin",
+            change_reason="Work started",
+        )
         self.assertIn(SUCCESS_MESSAGE, output)
 
-    def test_status_update_propagates_backend_failure_without_success_message(self):
+    def test_status_update_reports_backend_failure_without_success_message(self):
         self.allow_history()
         before = deepcopy(self.records)
         error = OSError("Fictional history persistence failure")
@@ -453,14 +464,16 @@ class TestConsoleHistoryStatus(TestCase):
         output = StringIO()
 
         with (
-            patch("builtins.input", side_effect=["2", "3", "yes"]),
+            patch("builtins.input", side_effect=["2", "3", "yes", "Test Admin", "Work verified"]),
             redirect_stdout(output),
-            self.assertRaises(OSError) as caught,
         ):
             console.update_status()
 
-        self.assertIs(caught.exception, error)
-        self.update.assert_called_once_with(2, "Completed")
+        self.assertIn("Status update rejected (OSError).", output.getvalue())
+        self.update.assert_called_once_with(
+            self.records[1], "Completed", administrator_name="Test Admin",
+            change_reason="Work verified",
+        )
         self.assertNotIn(SUCCESS_MESSAGE, output.getvalue())
         self.assertEqual(self.records, before)
 

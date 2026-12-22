@@ -155,7 +155,7 @@ Running from the repository root keeps relative data, logs, and report paths in 
 3. Review the proposed Google Workspace groups and manual-review notes. Recommendations are advisory and are based on the local group catalog, not live assignment of memberships.
 4. Confirm the onboarding or cancel it. The application creates a local checklist and history record after confirmation and required audit checkpoints.
 5. Complete the actual provisioning work using the appropriate authorized administrative tools outside this application.
-6. Use **Manage Onboarding Checklist** to record task progress and **Update Onboarding Status** to maintain the record's lifecycle: Pending, In Progress, Completed, or Cancelled.
+6. Use **Manage Onboarding Checklist** to record task progress and **Update Onboarding Status** to maintain the audited lifecycle. Move Pending to In Progress, finish the required tasks before Completed, or cancel active work. Reopening or reactivating requires an explicit status change with the administrator name and reason.
 7. Use the progress and overdue dashboards to identify remaining work. Review and document group-access decisions separately before assigning access.
 8. Export or review reports as needed for operational follow-up.
 
@@ -166,7 +166,7 @@ When a directory lookup fails, the proposed username is not fully verified. The 
 | Path | Contents |
 | --- | --- |
 | `data/onboarding_history.csv` | Employee onboarding history, identity fields, unique onboarding IDs, status, and timestamps. |
-| `data/onboarding_audit.jsonl` | Structured, append-style audit events, including verification, onboarding, and review decisions. |
+| `data/onboarding_audit.jsonl` | Structured, append-style audit events, including verification, onboarding, status and task change authorization/outcomes, and review decisions. |
 | `data/task_progress.json` | Persisted task completion state keyed by onboarding ID and task ID. |
 | `output/` | Generated text checklists and locally generated coverage artifacts. |
 | `reports/` | Exported audit-event, audit-summary, and group-approval CSV reports. |

@@ -137,6 +137,7 @@ Review the displayed employee, program, position, location, email, start date, e
 3. Verify the selected employee and current status.
 4. Choose the desired status from the list below.
 5. Confirm the change with Y or Yes, or decline to leave the status unchanged.
+6. Enter the administrator name and a meaningful reason when prompted. Both are required. The name is operator-entered attribution, not an authenticated login.
 
 | Selection | Status | Suggested operational meaning |
 | ---: | --- | --- |
@@ -146,16 +147,25 @@ Review the displayed employee, program, position, location, email, start date, e
 | 4 | Cancelled | The onboarding should not continue. |
 | 5 | Cancel | Return without changing status. |
 
-The suggested meanings are operating conventions, not enforced transition rules. The application allows the operator to select a valid status without requiring a completed checklist or completed group review. Always verify those independently before marking an onboarding Completed.
+The application enforces these transitions:
+
+| Current status | Permitted next status |
+| --- | --- |
+| Pending | In Progress, Cancelled |
+| In Progress | Completed, Cancelled |
+| Completed | In Progress (reopen) |
+| Cancelled | Pending (reactivate) |
+
+Selecting the existing status or an unlisted transition is rejected. Before marking Completed, the application requires every currently generated required checklist task to have a saved completed state. This is a local task-state check, not live provisioning verification or an independent group-review completion check. Verify group decisions and actual access separately.
 
 Cancellation changes the history status; it does not delete the record, release its reserved local username, retract group decisions, or remove a live account. History-related username reservations may include cancelled records.
 
-The current status-update method writes the history record and its update timestamp. It does not record a separate status-change audit event. Follow the organization's operational change-record requirements when a status change requires additional accountability.
+The status update checks the selected permanent ID and current record snapshot, requires a saved authorization audit event, replaces the history CSV, then records a correlated successful outcome event. Failure during the history write attempts a correlated failure event. If the outcome audit fails after history is saved, stop and reconcile both stores before retrying. Reopening or reactivating preserves the existing tasks and audit history.
 
 ## 6. Manage onboarding checklists (option 10)
 
 1. Select employee history by number or cancel with C.
-2. Verify the employee and overall onboarding status.
+2. Verify the employee and overall onboarding status. Only Pending and In Progress records can be edited; reopen Completed or reactivate Cancelled records first. Records with ambiguous IDs are rejected.
 3. Review the regenerated task list and recorded completion marks.
 4. Enter a task number to toggle it between pending and complete.
 5. Confirm the requested task change.
@@ -165,7 +175,7 @@ The console displays `[ ]` for pending tasks and `[X]` for completed tasks. The 
 
 Task states are saved in `data/task_progress.json`, keyed by permanent onboarding ID and deterministic task ID. Generating a new checklist file reflects the saved task states. Toggle operations do not automatically change the overall onboarding status.
 
-A required audit authorization event precedes any saved task state change. If writing progress fails, the audit authorization alone does not mean the task was marked complete. Reopen the checklist to inspect its actual saved state.
+A required audit authorization event precedes any saved task state change. A correlated outcome event follows the saved change, or a failure event is attempted if the progress write fails. If the outcome audit fails after progress is saved, the console does not regenerate the text checklist and tells you to reconcile local records before retrying. Authorization alone does not prove a successful save or real-world task completion.
 
 If the text checklist cannot be rewritten after a progress save, the saved JSON task state remains authoritative for checklist progress. Resolve the write problem and verify the displayed tasks when reopening the menu; a successful subsequent approved task save regenerates the checklist. Opening the menu alone does not automatically rewrite the file.
 
@@ -181,7 +191,7 @@ Option 11 shows each employee's overall status, saved checklist completion count
 
 A record with an unavailable progress calculation is not a completed checklist. Investigate the identified record before using its results for operational decisions.
 
-A completed checklist and a Completed overall status are separate conditions. Use this dashboard to reconcile them rather than assuming one implies the other.
+A completed checklist does not automatically set the overall status to Completed. A new transition to Completed requires all currently required tasks to be recorded complete. Older records or later policy changes may still produce discrepancies; use this dashboard to reconcile them.
 
 ### 7.2 Overdue Onboarding Alerts
 
@@ -276,7 +286,7 @@ If a save, restore, completion, or reopening fails, verify the audit history bef
 
 Options 6 and 8 accept an optional case-insensitive partial email match, case-insensitive exact event-type match, and inclusive UTC start and end dates in YYYY-MM-DD format. Either date may be left blank. Leave all fields blank to work with the entire audit log. The audit viewer still shows only up to 20 most recent matches, whereas the event export includes all matching records.
 
-Reports are based on recorded audit events, not independent proof of live access or a complete inventory of all administrator activity. Only selected actions have explicit audit events. For example, group review creation, decisions and revisions, completion, reopening, and task-progress authorization are audit-backed operations; the overall status-update action writes history directly.
+Reports are based on recorded audit events, not independent proof of live access or a complete inventory of all administrator activity. Only selected actions have explicit audit events. For example, group review creation, decisions and revisions, completion, reopening, task-progress changes, and overall status updates are audit-backed operations.
 
 Reports generated through options 8, 9, and 15 are placed under `reports/` with timestamped filenames. If the underlying records are absent or no events match an event filter, a report may not be created. Review the displayed result and file path rather than assuming export success.
 
@@ -379,4 +389,4 @@ Before setting an employee's overall status to Completed, verify:
 - [ ] Any exception, deferred work, or audit inconsistency has been resolved or recorded according to organizational procedures.
 - [ ] Necessary records and reports are retained securely.
 
-This checklist is an operational recommendation; the current status update action does not enforce each condition. The operator remains responsible for verifying the actual provisioning work.
+This checklist is an operational recommendation; the status update enforces saved required-task completion, not every operational condition listed above. The operator remains responsible for verifying the actual provisioning work.

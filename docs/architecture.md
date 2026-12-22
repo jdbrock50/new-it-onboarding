@@ -177,7 +177,7 @@ The current create path is audit authorization, creation of a permanent onboardi
 
 | Store | Format | Purpose and write behavior |
 | --- | --- | --- |
-| `data/onboarding_history.csv` | CSV | Employee information, onboarding IDs, timestamps, and status. New records are appended; status updates and schema migration can rewrite the file. |
+| `data/onboarding_history.csv` | CSV | Employee information, onboarding IDs, timestamps, and status. New records are appended; status updates and schema migration rewrite through a same-directory temporary file followed by replacement. |
 | `data/onboarding_audit.jsonl` | JSON Lines | Structured events with UTC timestamps, event type, employee email, and event details. Each event append is flushed and synchronized. |
 | `data/task_progress.json` | JSON | Per-onboarding task completion state and latest update timestamps. Saved via a temporary file and replacement of the target path. |
 | `output/` | UTF-8 text checklist files; local coverage artifacts | Human-readable checklists regenerated from the employee model and saved task state. The filename is derived from the SHA-256 digest of the trimmed onboarding ID; regeneration uses the same ID. Legacy name-based files remain unchanged. |
@@ -202,7 +202,7 @@ The following is an illustrative task-progress structure with fictional identifi
 }
 ```
 
-An atomic JSON replacement reduces partial-file writes for task progress but does not provide concurrency control, transactional coordination with other data stores, or authenticated write access. History rewrites and checklist writes have different persistence guarantees. See the [Security and Privacy Guide](security.md) for operational safeguards and recovery considerations.
+An atomic JSON replacement reduces partial-file writes for task progress but does not provide concurrency control, transactional coordination with other data stores, or authenticated write access. History rewrites flush and synchronize a temporary CSV before replacement. These per-file operations do not make the audit, history, progress and checklist stores one transaction. See the [Security and Privacy Guide](security.md) for operational safeguards and recovery considerations.
 
 ## 6. Task generation and dashboards
 
@@ -230,7 +230,9 @@ flowchart TD
 
 In the actual alert workflow, program and location filters are applied to history records before task reconstruction, while priority filtering and sorting occur after classification. The diagram compresses the read-only dashboard and the explicit checklist write workflow to show their shared data dependencies.
 
-Overall onboarding status and checklist completion are independent. Updating a task does not mark the history record Completed; selecting Completed in the history action does not enforce fully completed tasks or completed group reviews. The current status-update action does not have its own audit event.
+Status and task completion are separate persisted fields, with an enforced lifecycle. Pending can move to In Progress or Cancelled; In Progress can move to Completed or Cancelled; Completed can reopen to In Progress; Cancelled can reactivate to Pending. No other transition is supported. Tasks cannot be changed through the checklist menu on a terminal record.
+
+The status backend independently verifies the selected ID and unchanged snapshot against the current CSV schema, validates the transition and attribution, and checks persisted progress against current required tasks before completion. It records authorization, replaces history, and records the correlated outcome. Task toggles likewise record authorization and an outcome. Failure to append an outcome after a state write is explicitly reported; this is not a cross-file transaction. Updating a task does not automatically mark status Completed, and the completion gate does not independently validate group-review completion or live provisioning.
 
 The overdue-alert function uses the local date and a default seven-day upcoming window. It excludes cancelled records and completed or empty checklists; invalid rows are surfaced as errors. The separate upcoming-hires history query uses the UTC date. This difference should be reviewed in future date-handling changes.
 
@@ -337,7 +339,7 @@ See the [Testing and Coverage Assessment](testing-coverage.md) for checkpoint me
 | Separate employee reconstruction and record-specific checklist naming | Share validated employee mapping and extend output-path safeguards to other persistence workflows. |
 | Mutable CSV history, JSON task progress, and appended audit events | Evaluate transactional persistence, schema migrations, recoverable cross-record updates, and concurrency controls. |
 | Recorded administrator names rather than authenticated operator identities | Add verified operator attribution, authorization, and decision accountability. |
-| Separate overall status, checklist completion, and group review status | Define explicit lifecycle rules and audited status transitions while preserving legitimate exceptions. |
+| Separate overall status, checklist completion, and group review status | Evaluate additional organization-approved completion criteria and authenticated authorization beyond the implemented local lifecycle. |
 | Audit records are local and not tamper-evident | Evaluate protected audit storage, durable outcomes, reconciliation, and retention procedures. |
 | Local calendar date and UTC date defaults in different functions | Adopt an explicit time-reference policy and test boundary conditions. |
 | Static group recommendation catalog | Establish approved, versioned policy data maintenance with validation and historical review compatibility. |

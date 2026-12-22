@@ -59,8 +59,10 @@ def test_confirmed_change_saves_and_refreshes_checklist(monkeypatch):
     monkeypatch.setattr(console, "set_task_completed", save)
     monkeypatch.setattr(console, "create_checklist", checklist)
     console.manage_onboarding_checklist()
-    assert audit.call_count == 1
-    assert audit.call_args.args[0] == "task_progress_change_authorized"
+    assert audit.call_count == 2
+    assert audit.call_args_list[0].args[0] == "task_progress_change_authorized"
+    assert audit.call_args_list[1].args[0] == "task_progress_changed"
+    assert audit.call_args_list[0].kwargs["details"] == audit.call_args_list[1].kwargs["details"]
     assert save.call_count == 1
     assert save.call_args.args[0] == "test-uuid-123"
     assert save.call_args.args[2] is True

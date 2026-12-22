@@ -161,7 +161,7 @@ Do not manually invent a new onboarding ID to bypass a failed review restoration
 
 Verify the employee from the displayed record and approved onboarding request before confirming changes. A menu row number is not an enduring identity.
 
-Use the supported status update workflow for status corrections and document any additional accountability required by organizational policy. The application does not offer a complete employee-profile editing or record deletion menu. Do not improvise a manual CSV modification on live files; ask a maintainer to plan a controlled correction with a verified backup and consistency checks.
+Use option 5 for permitted status changes. Completed records must first reopen to In Progress, and Cancelled records must reactivate to Pending before task editing. Completion requires all saved required tasks to be complete. Enter the administrator name and reason when prompted. A stale, missing, ambiguous or malformed record must be reviewed and selected again after the underlying issue is resolved. Do not bypass the gate by editing the status CSV. The application does not offer a complete employee-profile editing or record deletion menu. Do not improvise a manual CSV modification on live files; ask a maintainer to plan a controlled correction with a verified backup and consistency checks.
 
 ### Creation stopped after writing files
 
@@ -186,7 +186,7 @@ Do not discard audit events to make a subsequent retry appear successful.
 | Apparent progress loss after a task policy change | Compare current task categories/descriptions with the previous policy. Task IDs depend on this text. Preserve data and plan a compatible migration. |
 | Checklist has a long hashed filename or an older name-based file still exists | New files use a digest of the onboarding ID and the console displays their paths. Legacy files are preserved; confirm the ID in history and use an authorized task save to regenerate the selected onboarding. |
 | Checklist destination or output directory rejected | Confirm the configured directory is an ordinary operator-controlled directory and the record's destination is not a link, reparse point, directory, or multiply hard-linked file. Preserve and inspect suspicious entries through approved recovery procedures rather than removing them blindly. |
-| Completed status but incomplete task list | Overall status and task completion are separate in the current design. Reconcile the operational state and use the supported status workflow. |
+| Completed status but incomplete task list | This can arise from older records, a later policy change, or external edits. Review the actual task state and use the supported reopen workflow. |
 | Alert appears unexpectedly or is missing | Review date, checklist completion, Cancelled status, filters, and local/UTC date differences. |
 
 The progress dashboard can display individual error rows for missing IDs or invalid record content instead of reporting progress for those rows. Do not interpret an unavailable calculation as completion.
@@ -356,6 +356,8 @@ The workflow uploads XML and JSON coverage reports after a completed test step o
 Fix the underlying issue in the development branch and rerun the required CI matrix. Do not lower the coverage threshold or merge a pull request past a failing required check.
 
 ## 10. Recovery and safe escalation
+
+A status or task authorization event without a corresponding outcome requires reconciliation. Compare the correlation ID, selected onboarding ID, requested state and actual stored state. If the console says state was saved but outcome auditing failed, do not assume rollback or repeat the same action blindly. Stop, preserve the records, and arrange authorized recovery. Read-only review does not automatically regenerate the text checklist.
 
 The application uses separate local files rather than a transactional database. Back up and recover related history, task progress, and audit files as a coherent set where feasible. Checklists and reports can be generated from some underlying state, but existing exports may also be required historical records and must follow retention policy.
 

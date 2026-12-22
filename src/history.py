@@ -3,13 +3,18 @@
 
 import csv
 import json
+import os
+from tempfile import NamedTemporaryFile
 from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import uuid4
 
+from src.audit import AuditWriteError, record_audit_event
 from src.config import GOOGLE_DOMAIN
-from src.employee import Employee, validate_new_employee
-from src.input_validation import validate_email
+from src.employee import Employee, employee_from_history, validate_new_employee
+from src.input_validation import clean_text, validate_email
+from src.onboarding import generate_onboarding_tasks
+from src.task_progress import apply_task_progress
 from src.username import RESERVED_USERNAMES
 
 DATA_DIR = Path("data")
@@ -35,12 +40,38 @@ FIELDNAMES = [
     "additional_programs",
 ]
 
-VALID_STATUSES = {
-    "Pending",
-    "In Progress",
-    "Completed",
-    "Cancelled",
+STATUS_TRANSITIONS = {
+    "Pending": frozenset({"In Progress", "Cancelled"}),
+    "In Progress": frozenset({"Completed", "Cancelled"}),
+    "Completed": frozenset({"In Progress"}),
+    "Cancelled": frozenset({"Pending"}),
 }
+VALID_STATUSES = frozenset(STATUS_TRANSITIONS)
+ACTIVE_STATUSES = frozenset({"Pending", "In Progress"})
+
+
+class StatusPolicyError(ValueError):
+    """An invalid, stale, or inadmissible status change."""
+
+
+class StatusWriteError(OSError):
+    """A status history write failed after audit authorization."""
+
+
+class StatusOutcomeAuditError(AuditWriteError):
+    """History was written, but the successful outcome audit was not saved."""
+
+
+def validate_status_transition(current_status: str, new_status: str) -> None:
+    """Enforce the local onboarding lifecycle, including deliberate reopening."""
+    if not isinstance(new_status, str) or new_status not in VALID_STATUSES:
+        raise StatusPolicyError("Invalid onboarding status.")
+    if not isinstance(current_status, str) or current_status not in VALID_STATUSES:
+        raise StatusPolicyError("Current onboarding status is invalid.")
+    if current_status == new_status:
+        raise StatusPolicyError("Onboarding is already in the requested status.")
+    if new_status not in STATUS_TRANSITIONS[current_status]:
+        raise StatusPolicyError("This status transition is not allowed.")
 
 
 def current_timestamp() -> str:
@@ -137,31 +168,34 @@ def load_onboarding_history() -> list[dict[str, str]]:
 def write_onboarding_history(
     records: list[dict[str, str]],
 ) -> Path:
-    """Write all onboarding records to the history file."""
-
-    DATA_DIR.mkdir(exist_ok=True)
-
-    with HISTORY_FILE.open(
-        "w",
-        newline="",
-        encoding="utf-8",
-    ) as file:
-        writer = csv.DictWriter(
-            file,
-            fieldnames=FIELDNAMES,
-            extrasaction="ignore",
-        )
-
-        writer.writeheader()
-
-        for record in records:
-            complete_record = {
-                field: record.get(field, "")
-                for field in FIELDNAMES
-            }
-
-            writer.writerow(complete_record)
-
+    """Write the CSV through a same-directory temporary file and atomic replacement."""
+    HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
+    temporary: Path | None = None
+    try:
+        with NamedTemporaryFile(
+            mode="w", newline="", encoding="utf-8", dir=HISTORY_FILE.parent,
+            prefix=f".{HISTORY_FILE.name}.", suffix=".tmp", delete=False,
+        ) as file:
+            temporary = Path(file.name)
+            writer = csv.DictWriter(
+                file,
+                fieldnames=FIELDNAMES,
+                extrasaction="ignore",
+            )
+            writer.writeheader()
+            for record in records:
+                complete_record = {
+                    field: record.get(field, "")
+                    for field in FIELDNAMES
+                }
+                writer.writerow(complete_record)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temporary, HISTORY_FILE)
+        temporary = None
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
     return HISTORY_FILE
 
 
@@ -271,29 +305,117 @@ def get_upcoming_hires(
     )
 
 
+def _required_checklist_count(record: dict[str, str], onboarding_id: str) -> int:
+    """Fail closed unless the canonical current required task set is complete."""
+    try:
+        employee = employee_from_history(record)
+        tasks = generate_onboarding_tasks(employee, shore_email=record["shore_email"])
+        apply_task_progress(onboarding_id, tasks)
+    except (KeyError, OSError, TypeError, ValueError) as exc:
+        raise StatusPolicyError("Unable to verify saved required checklist tasks.") from exc
+
+    required = [task for task in tasks if task.required]
+    if not required or any(task.completed is not True for task in required):
+        raise StatusPolicyError(
+            "Complete all required checklist tasks before marking onboarding Completed."
+        )
+    return len(required)
+
+
 def update_onboarding_status(
-    record_number: int,
+    expected_record: dict[str, str],
     new_status: str,
+    *,
+    administrator_name: str,
+    change_reason: str,
 ) -> dict[str, str]:
-    """Update the status of an onboarding record."""
+    """Perform one audited change against a stable, still-current history record.
 
-    if new_status not in VALID_STATUSES:
-        msg = f"Invalid onboarding status: {new_status}"
-        raise ValueError(msg)
+    The history file and audit log are separate stores; authorization is
+    mandatory and a failed post-write audit is explicitly distinguishable.
+    The caller must use trusted, single-operator local storage.
+    """
+    if not isinstance(expected_record, dict):
+        raise StatusPolicyError("A selected onboarding record is required.")
+    validate_status_transition(expected_record.get("status", ""), new_status)
+    try:
+        onboarding_id = clean_text(expected_record.get("onboarding_id", ""))
+        administrator = clean_text(administrator_name)
+        reason = clean_text(change_reason)
+    except ValueError as exc:
+        raise StatusPolicyError("A valid onboarding ID, administrator and reason are required.") from exc
 
-    ensure_current_schema()
+    # Read the exact current CSV schema without invoking the legacy repair path.
+    # A duplicate header can otherwise collapse distinct columns into one key.
+    with HISTORY_FILE.open(newline="", encoding="utf-8") as file:
+        reader = csv.DictReader(file, strict=True)
+        if reader.fieldnames != FIELDNAMES:
+            raise StatusPolicyError("History schema or record content requires review before updating status.")
+        records = list(reader)
+    if any(
+        set(record) != set(FIELDNAMES)
+        or any(not isinstance(value, str) for value in record.values())
+        for record in records
+    ):
+        raise StatusPolicyError("History schema or record content requires review before updating status.")
+    matches = [
+        record for record in records
+        if record["onboarding_id"].strip() == onboarding_id
+    ]
+    if len(matches) != 1 or matches[0] != expected_record:
+        raise StatusPolicyError("Selected onboarding is missing, ambiguous, or changed. Select it again.")
+    record = matches[0]
+    try:
+        shore_email = validate_email(record["shore_email"])
+    except ValueError as exc:
+        raise StatusPolicyError("The selected record has an invalid Shore email.") from exc
+    local, domain = shore_email.rsplit("@", maxsplit=1)
+    if domain.lower() != GOOGLE_DOMAIN.lower() or local.lower() in RESERVED_USERNAMES:
+        raise StatusPolicyError("The selected record has an invalid Shore identity.")
 
-    records = load_onboarding_history()
+    details: dict[str, object] = {
+        "change_id": str(uuid4()),
+        "onboarding_id": onboarding_id,
+        "previous_status": record["status"],
+        "new_status": new_status,
+        "previous_updated_at": record["updated_at"],
+        "administrator_name": administrator,
+        "change_reason": reason,
+    }
+    if new_status == "Completed":
+        details["required_tasks_completed"] = _required_checklist_count(
+            record, onboarding_id
+        )
 
-    if record_number < 1 or record_number > len(records):
-        msg = "Invalid onboarding record number."
-        raise IndexError(msg)
+    updated_at = current_timestamp()
 
-    record = records[record_number - 1]
-
+    # A durable authorization must precede any history mutation.
+    record_audit_event(
+        "onboarding_status_change_authorized",
+        employee_email=shore_email,
+        details=details,
+    )
     record["status"] = new_status
-    record["updated_at"] = current_timestamp()
+    record["updated_at"] = updated_at
+    try:
+        write_onboarding_history(records)
+    except (OSError, TypeError, ValueError, csv.Error) as exc:
+        try:
+            record_audit_event(
+                "onboarding_status_change_failed",
+                employee_email=shore_email,
+                details={**details, "error_type": type(exc).__name__},
+            )
+        except AuditWriteError:
+            raise StatusWriteError("History write and failure audit could not be completed.") from exc
+        raise StatusWriteError("History write failed after authorization.") from exc
 
-    write_onboarding_history(records)
-
+    try:
+        record_audit_event(
+            "onboarding_status_changed",
+            employee_email=shore_email,
+            details={**details, "updated_at": record["updated_at"]},
+        )
+    except AuditWriteError as exc:
+        raise StatusOutcomeAuditError("Status saved but outcome audit failed.") from exc
     return record

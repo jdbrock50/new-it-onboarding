@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 from datetime import date
+import json
 
 from src.config import DEVICE_OPTIONS, GOOGLE_DOMAIN
 from src.input_validation import clean_text, validate_email, validate_programs
@@ -133,3 +134,32 @@ def validate_new_employee(employee: Employee) -> None:
         for device in employee.device_needs
     ):
         raise ValueError("Select only supported devices.")
+
+
+def employee_from_history(record: dict[str, str]) -> Employee:
+    """Reconstruct an employee from an existing history row."""
+    devices = [item.strip() for item in record.get("devices", "").split(",")]
+    try:
+        additional_programs = json.loads(record.get("additional_programs") or "[]")
+    except (ValueError, TypeError):
+        additional_programs = []
+    if not isinstance(additional_programs, list):
+        additional_programs = []
+    additional_programs = [
+        value.strip() for value in additional_programs
+        if isinstance(value, str) and value.strip()
+    ]
+    return Employee(
+        first_name=record["first_name"],
+        middle_name=record.get("middle_name", ""),
+        last_name=record["last_name"],
+        job_title=record["position"],
+        program=record["program"],
+        department=record.get("department", ""),
+        additional_programs=additional_programs,
+        location=record["location"],
+        supervisor=record["supervisor"],
+        start_date=date.fromisoformat(record["start_date"]),
+        personal_email=record["personal_email"],
+        device_needs=[item for item in devices if item and item.lower() != "none"],
+    )

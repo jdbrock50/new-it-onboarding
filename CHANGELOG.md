@@ -50,6 +50,9 @@ individual introduction dates have not been reconstructed.
 
 ### Fixed
 
+- Enforced the local onboarding lifecycle, including deliberate reopening and reactivation, and blocked completion until current required checklist tasks are saved complete. Status changes require operator-entered administrator attribution and a reason, a unique permanent onboarding ID and unchanged selection, and audit authorization before history replacement.
+- Added correlated status and task change outcomes, explicit partial-success warnings, and guards against checklist writes on terminal or ambiguous records. Status history rewrites use a synchronized temporary CSV with replacement; the local data stores are still not a single transaction.
+
 - Added pre-directory and new-history-write validation for employee input, including single-line text controls, bounded field lengths, conventional personal email syntax, exact start-date format, additional programs, and supported devices. Existing history rows are not retroactively rewritten.
 - Fixed username generation for unusable name components and overlong candidates; preserved the base, middle-initial, and numeric collision ordering within the primary 64-character limit while skipping reserved Workspace usernames.
 

@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from src import history
+from src import audit, history
 from src.config import GOOGLE_DOMAIN
 from src.employee import Employee
 from src.username import (
@@ -140,6 +140,13 @@ class TestHistoryIntegrity(TestCase):
             patcher = patch.object(history, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
+        for name, value in (
+            ("DATA_DIR", self.data_dir),
+            ("AUDIT_FILE", self.data_dir / "audit.jsonl"),
+        ):
+            patcher = patch.object(audit, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def test_schema_repair_restores_missing_update_timestamp_only(self):
         """A missing update time is repaired without changing stable IDs."""
@@ -263,7 +270,10 @@ class TestHistoryIntegrity(TestCase):
         self.assertEqual(original["updated_at"], created)
 
         with patch.object(history, "current_timestamp", return_value=updated):
-            result = history.update_onboarding_status(1, "In Progress")
+            result = history.update_onboarding_status(
+                original, "In Progress", administrator_name="Test Admin",
+                change_reason="Work started",
+            )
 
         expected = {
             **original,

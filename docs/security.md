@@ -128,15 +128,15 @@ Catalog policy, live directory membership, and actual employee access must be re
 
 The source writes structured JSON Lines events containing UTC timestamps, event types, employee email identifiers, and event details. Each append is flushed and synchronized using the operating system file synchronization call. Selected workflows require a saved audit authorization or decision event before proceeding.
 
-Creation auditing separates authorization from the event indicating record creation completed. Group decisions are written before their corresponding in-memory state is changed. Task-progress changes have a prior audit authorization, and approval restoration checks event structure, identity, and state transitions.
+Creation auditing separates authorization from the event indicating record creation completed. Group decisions are written before their corresponding in-memory state is changed. Task-progress and overall status changes have prior audit authorization and correlated outcome events (a failure event is attempted if state persistence fails). Status changes require a nonblank administrator name and reason, match the selected stable identity and unchanged record snapshot, reject malformed history schemas and invalid transitions, and require all current required tasks before completion. Completed and Cancelled records must be reopened or reactivated before checklist edits. Approval restoration checks event structure, identity, and state transitions.
 
 Group review reporting is rebuilt from local audit records rather than editing them. The regular audit viewer and export functions read recorded events and summaries without intentionally altering the audit source file.
 
 ### Limitations
 
 - Audit records are stored in application-level append-style local files, not a cryptographically tamper-evident or write-once audit service.
-- There is no separate audit event for overall onboarding status changes in the current console.
-- A task-progress authorization event does not independently prove that persistence or the associated real-world provisioning action succeeded.
+- Status audit details contain the typed administrator name, reason, old and new statuses, permanent onboarding ID, and a correlation ID. These are not authenticated identities or proof of organizational authority.
+- A status or task authorization alone does not demonstrate persistence. A successful state write can precede an unsuccessful outcome audit, and even a recorded outcome does not independently verify actual provisioning or group review completion. Reconcile the history, task progress, and audit evidence before retrying.
 - Checklist creation, history writes, progress updates, and audit appends are not one atomic transaction. An authorized operation may partially succeed.
 - Group review restoration provides validation of local event structures and transitions, not proof that local files have never been altered.
 - Concurrent writer coordination, central authenticated operator identities, and automatic audit retention are not implemented.
@@ -223,8 +223,8 @@ The following are proposed improvements, not existing features or a claim that a
 | High | Externalize and review organization-specific configuration and group catalog data. | Reduce unnecessary public disclosure and configuration inconsistency. |
 | High | Extend record-specific naming and link-aware write protections beyond checklists to other output and persistence paths. | Reduce unintended file access and overwriting in remaining writers. |
 | High | Reassess delegated authentication and implement an approved keyless alternative where feasible. | Reduce stored private-key exposure and clarify credential lifecycle. |
-| High | Add authenticated operator identity, stronger authorization, and controlled status transitions. | Improve attribution, separation of duties, and prevent premature completion. |
-| High | Add explicit status-change auditing and auditable outcomes for task-state persistence. | Distinguish authorization from successful changes and real-world execution. |
+| High | Add authenticated operator identity and stronger authorization beyond typed attribution and local status rules. | Improve accountability and separation of duties. |
+| High | Extend correlated audit outcomes and reconciliation to remaining workflows; evaluate tamper-evident storage. | Improve recovery and accountability across separate stores. |
 | High | Introduce a durable transactional storage model or stronger coordinated local write and recovery controls. | Reduce partial-state incidents and concurrent-update risk. |
 | Medium | Centralize configurable storage paths and date handling; define retention and backup integration. | Improve consistent deployment and operational recovery. |
 | Medium | Validate formula-injection handling for all CSV exports and add dedicated security regression tests. | Reduce spreadsheet interpretation risk. |
