@@ -1254,6 +1254,14 @@ def review_group_recommendations() -> None:
         print("No approvals were recorded and no group memberships were changed.")
         return
 
+    if sum(
+        (record.get("onboarding_id") or "").strip() == onboarding_id
+        for record in records
+    ) != 1:
+        print("This onboarding ID is ambiguous. Verify history before reviewing groups.")
+        print("No approvals were recorded and no group memberships were changed.")
+        return
+
     try:
         existing_review = restore_group_approval_review(onboarding_id=onboarding_id)
     except GroupApprovalError as exc:
@@ -1326,10 +1334,9 @@ def review_group_recommendations() -> None:
             return
 
         # Never disclose decisions from a review linked to another employee.
-        # Older review objects may lack an email; preserve legacy display behavior.
         review_email = getattr(existing_review, "employee_email", None)
         selected_email = selected_record.get("shore_email", "")
-        if review_email is not None and (
+        if (
             not isinstance(review_email, str)
             or not isinstance(selected_email, str)
             or not review_email.strip()

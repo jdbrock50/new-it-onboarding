@@ -11,7 +11,7 @@ from src.group_approval import (
     GroupDecision,
     GroupReviewStatus,
     complete_group_approval_review,
-    create_group_approval_review,
+    start_group_approval_review,
     record_group_decision,
     reopen_group_approval_review,
 )
@@ -52,10 +52,11 @@ def make_completed_review():
         ),
     )
 
-    review = create_group_approval_review(
+    review = start_group_approval_review(
         onboarding_id="TEST-ONBOARDING-001",
         employee_email="alex.morgan@example.org",
         recommendations=recommendations,
+        administrator_name="Jane Administrator",
     )
 
     record_group_decision(
@@ -92,7 +93,7 @@ def test_completed_review_can_be_reopened():
     assert review.status is GroupReviewStatus.IN_PROGRESS
 
     events = audit.load_audit_events()
-    assert len(events) == 4
+    assert len(events) == 5
     assert events[-1]["event_type"] == "group_review_reopened"
 
 
@@ -115,7 +116,7 @@ def test_reopening_requires_completed_status():
             reopen_reason="Second reopening attempt",
         )
 
-    assert len(audit.load_audit_events()) == 4
+    assert len(audit.load_audit_events()) == 5
 
 
 def test_reopening_requires_administrator_name():
@@ -132,7 +133,7 @@ def test_reopening_requires_administrator_name():
         )
 
     assert review.status is GroupReviewStatus.COMPLETED
-    assert len(audit.load_audit_events()) == 3
+    assert len(audit.load_audit_events()) == 4
 
 
 def test_reopening_requires_reason():
@@ -149,7 +150,7 @@ def test_reopening_requires_reason():
         )
 
     assert review.status is GroupReviewStatus.COMPLETED
-    assert len(audit.load_audit_events()) == 3
+    assert len(audit.load_audit_events()) == 4
 
 
 def test_reopening_preserves_existing_decisions():
@@ -213,7 +214,7 @@ def test_audit_failure_preserves_completed_status():
         )
 
     assert review.status is GroupReviewStatus.COMPLETED
-    assert len(audit.load_audit_events()) == 3
+    assert len(audit.load_audit_events()) == 4
 
 
 def test_reopened_review_can_change_decisions_and_complete_again():
@@ -243,7 +244,7 @@ def test_reopened_review_can_change_decisions_and_complete_again():
     assert review.groups["sail@example.org"].decision is GroupDecision.APPROVED
 
     events = audit.load_audit_events()
-    assert len(events) == 6
+    assert len(events) == 7
     assert [event["event_type"] for event in events[-3:]] == [
         "group_review_reopened",
         "group_decision_changed",

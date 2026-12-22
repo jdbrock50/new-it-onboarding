@@ -223,7 +223,8 @@ The audit authorization of an operation is not independent evidence that its sub
 | No existing review | For a valid employee with no existing review, use the explicit start-review confirmation in option 13. |
 | No onboarding ID | Investigate history schema and identity before proceeding. |
 | Onboarding ID or employee email mismatch | Stop; verify identity and associated audit records. Do not disclose or reuse another employee's decisions. |
-| Unable to restore review | Preserve audit data and investigate the error. Do not create a duplicate review. |
+| Unable to restore review or generate a group report | Preserve audit data. Check for orphaned events, unsupported group lifecycle event types, invalid attribution or mailbox identifiers, inconsistent group metadata, counts, or transitions. Do not create a duplicate review or edit audit evidence to bypass validation. |
+| Group review has changed | Reopen option 13 and confirm the current decisions and review status. An earlier in-memory selection may no longer match the stored review. |
 | Administrator name or change reason is required | Provide the actual authorized operator's name and required reason; do not use placeholders for live actions. |
 | Repeat decision rejected | The saved group already holds that decision. No duplicate decision is needed. |
 | Completion not offered | Review membership decisions. Deferred or Not Reviewed groups remain unresolved; an empty review is also ineligible. |

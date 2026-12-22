@@ -188,7 +188,7 @@ def test_required_identifiers_are_validated(
 
 
 def test_approval_records_audit_event(audit_file):
-    review = make_review(
+    review = make_audited_review(
         make_recommendation("teachers@example.org"),
     )
 
@@ -205,11 +205,11 @@ def test_approval_records_audit_event(audit_file):
     )
 
     events = audit.load_audit_events()
-    assert len(events) == 1
-    assert events[0]["event_type"] == "group_decision_recorded"
-    assert events[0]["employee_email"] == "alex.morgan@example.org"
+    assert len(events) == 2
+    assert events[1]["event_type"] == "group_decision_recorded"
+    assert events[1]["employee_email"] == "alex.morgan@example.org"
 
-    details = events[0]["details"]
+    details = events[1]["details"]
     assert details["onboarding_id"] == "TEST-ONBOARDING-001"
     assert details["group_email"] == "teachers@example.org"
     assert details["previous_decision"] == "not_reviewed"
@@ -219,7 +219,7 @@ def test_approval_records_audit_event(audit_file):
 
 
 def test_rejection_records_audit_event(audit_file):
-    review = make_review(
+    review = make_audited_review(
         make_recommendation("teachers@example.org"),
     )
 
@@ -233,13 +233,13 @@ def test_rejection_records_audit_event(audit_file):
     assert review.groups["teachers@example.org"].decision == (
         GroupDecision.REJECTED
     )
-    assert audit.load_audit_events()[0]["details"]["new_decision"] == (
+    assert audit.load_audit_events()[1]["details"]["new_decision"] == (
         "rejected"
     )
 
 
 def test_changing_decision_requires_reason(audit_file):
-    review = make_review(
+    review = make_audited_review(
         make_recommendation("teachers@example.org"),
     )
 
@@ -264,11 +264,11 @@ def test_changing_decision_requires_reason(audit_file):
     assert review.groups["teachers@example.org"].decision == (
         GroupDecision.APPROVED
     )
-    assert len(audit.load_audit_events()) == 1
+    assert len(audit.load_audit_events()) == 2
 
 
 def test_decision_change_preserves_audit_history(audit_file):
-    review = make_review(
+    review = make_audited_review(
         make_recommendation("teachers@example.org"),
     )
 
@@ -288,12 +288,12 @@ def test_decision_change_preserves_audit_history(audit_file):
     )
 
     events = audit.load_audit_events()
-    assert len(events) == 2
-    assert events[0]["event_type"] == "group_decision_recorded"
-    assert events[1]["event_type"] == "group_decision_changed"
-    assert events[1]["details"]["previous_decision"] == "approved"
-    assert events[1]["details"]["new_decision"] == "rejected"
-    assert events[1]["details"]["change_reason"] == (
+    assert len(events) == 3
+    assert events[1]["event_type"] == "group_decision_recorded"
+    assert events[2]["event_type"] == "group_decision_changed"
+    assert events[2]["details"]["previous_decision"] == "approved"
+    assert events[2]["details"]["new_decision"] == "rejected"
+    assert events[2]["details"]["change_reason"] == (
         "Assignment corrected by supervisor"
     )
 
@@ -357,7 +357,7 @@ def test_completed_review_rejects_decision_changes(audit_file):
 
 
 def test_audit_failure_preserves_previous_decision(audit_file):
-    review = make_review(
+    review = make_audited_review(
         make_recommendation("teachers@example.org"),
     )
 
@@ -378,7 +378,7 @@ def test_audit_failure_preserves_previous_decision(audit_file):
     assert review.groups["teachers@example.org"].decision == (
         GroupDecision.NOT_REVIEWED
     )
-    assert audit.load_audit_events() == []
+    assert [event["event_type"] for event in audit.load_audit_events()] == ["group_review_created"]
 
 
 # Step 472: Persistence checks use the real JSONL audit file isolated by audit_file.

@@ -130,7 +130,7 @@ The source writes structured JSON Lines events containing UTC timestamps, event 
 
 Creation auditing separates authorization from the event indicating record creation completed. Group decisions are written before their corresponding in-memory state is changed. Task-progress and overall status changes have prior audit authorization and correlated outcome events (a failure event is attempted if state persistence fails). Status changes require a nonblank administrator name and reason, match the selected stable identity and unchanged record snapshot, reject malformed history schemas and invalid transitions, and require all current required tasks before completion. Completed and Cancelled records must be reopened or reactivated before checklist edits. Approval restoration checks event structure, identity, and state transitions.
 
-Group review reporting is rebuilt from local audit records rather than editing them. The regular audit viewer and export functions read recorded events and summaries without intentionally altering the audit source file.
+Group review reporting validates and replays a single local audit snapshot rather than editing it. Orphaned decision, completion, and reopening events, malformed identifiers or attribution, invalid counts, and decision metadata mismatches fail closed. Review writes revalidate the persisted state and its derived revision before appending; an in-memory draft cannot create orphaned decisions. The regular audit viewer and export functions read recorded events and summaries without intentionally altering the audit source file.
 
 ### Limitations
 
@@ -138,7 +138,7 @@ Group review reporting is rebuilt from local audit records rather than editing t
 - Status audit details contain the typed administrator name, reason, old and new statuses, permanent onboarding ID, and a correlation ID. These are not authenticated identities or proof of organizational authority.
 - A status or task authorization alone does not demonstrate persistence. A successful state write can precede an unsuccessful outcome audit, and even a recorded outcome does not independently verify actual provisioning or group review completion. Reconcile the history, task progress, and audit evidence before retrying.
 - Checklist creation, history writes, progress updates, and audit appends are not one atomic transaction. An authorized operation may partially succeed.
-- Group review restoration provides validation of local event structures and transitions, not proof that local files have never been altered.
+- Group review restoration validates local event structures, attribution, creation metadata, and transitions, not proof that local files have never been altered. The revision is a derived event count, not a cryptographic signature or a concurrency lock. The application does not query live group membership or authenticate the typed administrator.
 - Concurrent writer coordination, central authenticated operator identities, and automatic audit retention are not implemented.
 
 If an operation fails after authorization, stop and inspect the affected history, progress, checklist, and audit records before retrying. Do not overwrite or manually edit events to resolve a restoration error. Preserve the original evidence, use the organization's recovery procedure, and document the incident through the approved operational process.

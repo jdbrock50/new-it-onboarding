@@ -267,7 +267,9 @@ flowchart LR
     Review --> Summary["Review summary and CSV export"]
 ```
 
-The review service uses the permanent onboarding ID and employee email, enforces valid state transitions, and appends events before updating the in-memory decision model. Restoring a review replays creation, decision, completion, and reopening events with consistency checks. The console checks that the restored review belongs to the selected onboarding and employee before displaying or changing decisions.
+The review service uses the permanent onboarding ID and normalized employee email, validates attribution and actionable recommendation metadata, and appends events before updating the in-memory decision model. Creation, decision, completion, and reopening events are replayed in stored order. The validator rejects orphaned or unsupported lifecycle events, noncanonical identifiers, incorrect group metadata, invalid counts, and inconsistent transitions. The console also rejects ambiguous history IDs and missing or mismatched restored employee identities before displaying decisions.
+
+Each restored review includes a revision derived from its event count and the number of reopenings. Before a mutation, the service restores the persisted review and compares the selected snapshot, including revision and group state. Drafts created with the in-memory constructor must first be started through the audited creation service. Reporting derives all review summaries and reopening counts from a single validated snapshot. There is no new persisted event schema and no concurrent writer lock.
 
 Example audit event types include `group_review_created`, `group_decision_recorded`, `group_decision_changed`, `group_review_completed`, and `group_review_reopened`.
 

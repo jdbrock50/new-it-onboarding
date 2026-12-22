@@ -243,11 +243,11 @@ Starting a review returns to the main workflow. Select option 13 again for the s
 | Deferred | The decision remains unresolved pending further review. |
 | Not Reviewed | Initial state for groups without a saved decision; not a selectable new decision. |
 
-Changing a previous decision requires a reason. Saving the same decision again is rejected by the approval service.
+Changing a previous decision requires a reason. Saving the same decision again is rejected by the approval service. Administrator names, group names, reasons and notes accepted by the approval service must be bounded single-line text (at most 1,024 characters). A stale review cannot be saved; reopen option 13 and recheck the current decisions before confirming a new action.
 
 The confirmation records an audit-backed local decision only. Perform any actual access assignment through the appropriate authorized system after verifying current group eligibility.
 
-Reopen option 13 to select another group. If identity or onboarding-ID information does not match the selected employee, the console blocks the decision view; investigate that error rather than attempting to create a duplicate review.
+Reopen option 13 to select another group. If the onboarding ID is ambiguous, the restored employee identity is missing, or identity information does not match the selected employee, the console blocks the decision view; investigate rather than attempting to create a duplicate review. Invalid or orphaned group lifecycle events anywhere in the audit history block restoration and group reporting until reviewed.
 
 ### 8.3 Complete a review
 

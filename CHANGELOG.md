@@ -50,6 +50,9 @@ individual introduction dates have not been reconstructed.
 
 ### Fixed
 
+- Hardened local group approval creation and audit replay with validated mailbox identifiers, bounded single-line attribution and reasons, strict counts, creation-snapshot group metadata, and rejection of orphaned or unsupported lifecycle events.
+- Required a current, previously audited review snapshot for decision, completion, and reopening writes. Reports now validate one audit snapshot; ambiguous onboarding IDs and missing restored employee identities block the console review workflow.
+
 - Enforced the local onboarding lifecycle, including deliberate reopening and reactivation, and blocked completion until current required checklist tasks are saved complete. Status changes require operator-entered administrator attribution and a reason, a unique permanent onboarding ID and unchanged selection, and audit authorization before history replacement.
 - Added correlated status and task change outcomes, explicit partial-success warnings, and guards against checklist writes on terminal or ambiguous records. Status history rewrites use a synchronized temporary CSV with replacement; the local data stores are still not a single transaction.
 

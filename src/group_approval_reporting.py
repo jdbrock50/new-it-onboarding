@@ -13,10 +13,9 @@ from pathlib import Path
 
 from src.audit import load_audit_events
 from src.group_approval import (
-    GroupApprovalError,
     GroupDecision,
     GroupReviewStatus,
-    restore_group_approval_review,
+    validate_group_review_history,
 )
 
 
@@ -111,61 +110,16 @@ class GroupApprovalReport:
 def generate_group_approval_report() -> GroupApprovalReport:
     """Generate a validated report from local audit history.
 
-    Review IDs are discovered from creation events. Each review is
-    reconstructed through the existing lifecycle validation service.
+    All reviews and reopening counts come from one validated audit snapshot.
 
     Raises GroupApprovalError when group review history is malformed.
     No data is written.
     """
-    events = load_audit_events()
-    review_ids: set[str] = set()
-    reopen_counts: dict[str, int] = {}
-
-    group_event_types = {
-        "group_review_created",
-        "group_decision_recorded",
-        "group_decision_changed",
-        "group_review_completed",
-        "group_review_reopened",
-    }
-
-    for event in events:
-        if not isinstance(event, dict):
-            raise GroupApprovalError("Invalid audit event structure.")
-
-        event_type = event.get("event_type")
-
-        if event_type not in group_event_types:
-            continue
-
-        details = event.get("details")
-
-        if not isinstance(details, dict):
-            raise GroupApprovalError(
-                "Invalid group review audit event details."
-            )
-
-        onboarding_id = details.get("onboarding_id")
-
-        if not isinstance(onboarding_id, str) or not onboarding_id.strip():
-            raise GroupApprovalError(
-                "Invalid onboarding ID in group review audit event."
-            )
-
-        if event_type == "group_review_created":
-            review_ids.add(onboarding_id)
-
-        elif event_type == "group_review_reopened":
-            reopen_counts[onboarding_id] = (
-                reopen_counts.get(onboarding_id, 0) + 1
-            )
-
+    reviews = validate_group_review_history(load_audit_events())
     summaries: list[GroupReviewSummary] = []
 
-    for onboarding_id in sorted(review_ids):
-        review = restore_group_approval_review(
-            onboarding_id=onboarding_id
-        )
+    for onboarding_id in sorted(reviews):
+        review = reviews[onboarding_id]
 
         decisions = [
             group.decision for group in review.groups.values()
@@ -183,15 +137,8 @@ def generate_group_approval_report() -> GroupApprovalReport:
                 not_reviewed=decisions.count(
                     GroupDecision.NOT_REVIEWED
                 ),
-                reopen_count=reopen_counts.get(onboarding_id, 0),
+                reopen_count=review.reopen_count,
             )
-        )
-
-    orphaned_reopenings = set(reopen_counts) - review_ids
-
-    if orphaned_reopenings:
-        raise GroupApprovalError(
-            "Reopening events exist without a review creation event."
         )
 
     return GroupApprovalReport(reviews=tuple(summaries))

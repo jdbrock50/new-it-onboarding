@@ -259,7 +259,7 @@ class TestGroupApprovalReportingIntegrity(TestCase):
             with self.subTest(details=details):
                 self.assert_malformed_event_rejected(
                     {"event_type": "group_review_created", "details": details},
-                    "Invalid group review audit event details",
+                    "Invalid group review creation audit event",
                 )
 
     def test_group_events_with_missing_or_invalid_ids_are_rejected(self):
