@@ -164,9 +164,9 @@ The simplified success and handled-failure flow omits some exception branches. R
 
 ### Directory API adapter
 
-The integration loads a service account key using the Google authentication library, sets the approved read-only scopes, delegates to the configured Workspace subject, and builds a Directory API service. It queries users and groups using the configured domain; each lookup follows page tokens and handles aliases in addition to primary addresses.
+The adapter imports the shared domain and obtains an explicitly authorized same-domain delegated subject from the process environment. It validates a bounded, link-checked service-account JSON snapshot, restricts the token endpoint and supported universe, and passes only selected fields to the Google authentication library with the exact read-only scopes. Offline configuration validation stops after credential construction; live requests separately build a Directory API service. User and group lookups share response-shape and page-token validation, including repeated-token detection, and handle aliases in addition to primary addresses.
 
-The two lookup functions return normalized local-part sets. A failed page raises rather than returning a partial set as a successful result. The console independently handles certain lookup errors, keeps any separately successful directory results, and marks the overall verification incomplete. Other unhandled exceptions can interrupt the workflow.
+The two lookup functions return normalized local-part sets. A failed or malformed page raises rather than returning a partial set as a successful result. The console independently handles expected authentication, transport, API and configuration lookup errors, keeps any separately successful directory results, and marks the overall verification incomplete. Other unhandled exceptions can interrupt the workflow.
 
 The configured scopes, key file, and delegated subject are reviewed in the [Configuration Guide](configuration.md). No account or group membership write method is part of this workflow.
 
@@ -346,7 +346,7 @@ See the [Testing and Coverage Assessment](testing-coverage.md) for checkpoint me
 | Audit records are local and not tamper-evident | Evaluate protected audit storage, durable outcomes, reconciliation, and retention procedures. |
 | Local calendar date and UTC date defaults in different functions | Adopt an explicit time-reference policy and test boundary conditions. |
 | Static group recommendation catalog | Establish approved, versioned policy data maintenance with validation and historical review compatibility. |
-| Stored service-account key and fixed credential configuration | Assess an approved authentication redesign and externalized secrets/settings. |
+| Stored service-account key and explicitly configured local subject | Assess an approved keyless authentication redesign and managed secret delivery. |
 | Tests primarily execute against isolated local fixtures | Add a dedicated training mode, controlled integration testing, backup/recovery exercises, and deployment acceptance checks. |
 
 These changes should be planned as separate development milestones with explicit migration and compatibility analysis. The security priorities in the [Security and Privacy Guide](security.md) should be considered before broad deployment.

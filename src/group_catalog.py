@@ -7,6 +7,8 @@ Group addresses are identifiers, not evidence of actual current membership.
 from dataclasses import dataclass
 from enum import StrEnum
 
+from src.config import GOOGLE_DOMAIN
+
 
 class GroupPolicy(StrEnum):
     AUTOMATIC = "automatic"
@@ -24,7 +26,7 @@ class GroupDefinition:
     parent_emails: tuple[str, ...] = ()
 
 
-DOMAIN = "shorecollaborative.org"
+DOMAIN = GOOGLE_DOMAIN
 
 # Catalog entries use the verified export's exact group names and addresses.
 # Unclassified entries default to MANUAL_REVIEW (fail closed).

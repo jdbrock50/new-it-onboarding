@@ -50,6 +50,11 @@ individual introduction dates have not been reconstructed.
 
 ### Fixed
 
+- Removed the hardcoded delegated Workspace user. Live credential initialization now requires an explicitly supplied same-domain `SHORE_GOOGLE_DELEGATED_ADMIN` process setting; identity generation, directory lookup and group catalog share one domain constant.
+- Added bounded, link-aware service-account JSON validation, duplicate-key rejection, approved token endpoint and universe checks, and allowlisted credential fields passed to Google Auth with unchanged read-only scopes. Added an offline configuration diagnostic and redacted expected credential, API, authentication and transport errors.
+- Rejected malformed directory response structures and repeated pagination tokens so incomplete queries cannot be reported as successful verification.
+
+
 - Added synchronized, link-aware atomic replacements for CSV history, task progress JSON and the logically append-only audit JSONL log. Creation publishes legacy schema preparation and the new row together; malformed snapshots and ambiguous existing IDs block creation.
 - Added whole-snapshot task progress validation, duplicate-key JSON rejection, preservation of existing audit bytes, and correlated creation failure outcomes. Per-file replacement does not provide a multi-store transaction or concurrency control.
 - Synchronized checklist temporary files before replacement and expanded failure-injection tests to verify original-file preservation and cleanup.

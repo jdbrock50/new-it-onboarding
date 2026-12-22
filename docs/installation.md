@@ -154,9 +154,16 @@ The current integration expects its credential file at:
 credentials/shore-service-account.json
 ```
 
-Organization-specific settings reside in `src/config.py`, `src/google_workspace.py`, and the group policy modules. A `.env.example` template exists, but copying it to `.env` is not by itself sufficient to configure the current Directory API integration.
+Organization-specific settings reside in `src/config.py`, `src/google_workspace.py`, and the group policy modules. The delegated account must now be supplied explicitly in the process environment. There is no hardcoded administrator fallback. A `.env.example` template exists, but copying it to `.env` does not load the delegated account automatically.
 
-After the authorized configuration is in place, run:
+After the authorized configuration is in place, enter the approved same-domain delegated mailbox, then validate the key and subject locally:
+
+```powershell
+$env:SHORE_GOOGLE_DELEGATED_ADMIN = Read-Host "Authorized Workspace delegated account"
+python -m src.google_workspace --validate-config
+```
+
+Do not enter a password, private key or token. This local validation does not contact Google or establish live authorization. In the same session, only when the live read-only test is authorized, run:
 
 ```powershell
 python -m src.google_workspace

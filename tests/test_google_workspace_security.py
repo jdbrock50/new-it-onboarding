@@ -1,6 +1,9 @@
 """Security and connection diagnostics tests for Google Workspace."""
 
+import json
 import runpy
+from io import BytesIO
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -12,6 +15,7 @@ from src import google_workspace as workspace
 @pytest.fixture(autouse=True)
 def prevent_real_google_api_access(monkeypatch):
     """Prevent accidental credential loading or API initialization."""
+    monkeypatch.setenv(workspace.DELEGATED_ADMIN_ENV, f"test-admin@{workspace.GOOGLE_DOMAIN}")
     credential_loader = MagicMock(
         side_effect=AssertionError(
             "Real service-account credential loading is prohibited."
@@ -26,7 +30,7 @@ def prevent_real_google_api_access(monkeypatch):
 
     monkeypatch.setattr(
         workspace.service_account.Credentials,
-        "from_service_account_file",
+        "from_service_account_info",
         credential_loader,
     )
 
@@ -40,6 +44,16 @@ def prevent_real_google_api_access(monkeypatch):
         "googleapiclient.discovery.build",
         api_builder,
     )
+
+
+def fictional_credential():
+    """Nonfunctional placeholder key, never used with the real SDK."""
+    return {
+        "type": "service_account",
+        "client_email": "fictional@sample-project.iam.gserviceaccount.com",
+        "private_key": "-----BEGIN PRIVATE KEY-----\nfictional\n-----END PRIVATE KEY-----\n",
+        "token_uri": workspace.TOKEN_URI,
+    }
 
 
 def make_http_error(status):
@@ -73,7 +87,7 @@ def test_directory_service_rejects_missing_credentials(
     ):
         workspace.create_directory_service()
 
-    workspace.service_account.Credentials.from_service_account_file \
+    workspace.service_account.Credentials.from_service_account_info \
         .assert_not_called()
 
     workspace.build.assert_not_called()
@@ -85,7 +99,7 @@ def test_directory_service_uses_read_only_delegated_credentials(
 ):
     """Verify read-only scopes and domain-wide delegation."""
     credentials_file = tmp_path / "fictional-credentials.json"
-    credentials_file.write_text("{}", encoding="utf-8")
+    credentials_file.write_text(json.dumps(fictional_credential()), encoding="utf-8")
 
     monkeypatch.setattr(
         workspace,
@@ -107,7 +121,7 @@ def test_directory_service_uses_read_only_delegated_credentials(
     with (
         patch.object(
             workspace.service_account.Credentials,
-            "from_service_account_file",
+            "from_service_account_info",
             return_value=credentials,
         ) as credential_loader,
         patch.object(
@@ -122,12 +136,12 @@ def test_directory_service_uses_read_only_delegated_credentials(
     assert workspace.SCOPES == expected_scopes
 
     credential_loader.assert_called_once_with(
-        str(credentials_file),
+        fictional_credential(),
         scopes=expected_scopes,
     )
 
     credentials.with_subject.assert_called_once_with(
-        workspace.DELEGATED_ADMIN,
+        f"test-admin@{workspace.GOOGLE_DOMAIN}",
     )
 
     api_builder.assert_called_once_with(
@@ -144,7 +158,7 @@ def test_directory_service_propagates_invalid_credentials(
 ):
     """Invalid credentials must not initialize an API service."""
     credentials_file = tmp_path / "invalid-credentials.json"
-    credentials_file.write_text("{}", encoding="utf-8")
+    credentials_file.write_text(json.dumps(fictional_credential()), encoding="utf-8")
 
     monkeypatch.setattr(
         workspace,
@@ -154,12 +168,12 @@ def test_directory_service_propagates_invalid_credentials(
 
     with patch.object(
         workspace.service_account.Credentials,
-        "from_service_account_file",
+        "from_service_account_info",
         side_effect=ValueError("Invalid credentials"),
     ):
         with pytest.raises(
-            ValueError,
-            match="Invalid credentials",
+            workspace.CredentialConfigurationError,
+            match="credentials could not be initialized",
         ):
             workspace.create_directory_service()
 
@@ -172,7 +186,7 @@ def test_directory_service_propagates_builder_failure(
 ):
     """API initialization failures must reach the caller."""
     credentials_file = tmp_path / "fictional-credentials.json"
-    credentials_file.write_text("{}", encoding="utf-8")
+    credentials_file.write_text(json.dumps(fictional_credential()), encoding="utf-8")
 
     monkeypatch.setattr(
         workspace,
@@ -185,7 +199,7 @@ def test_directory_service_propagates_builder_failure(
     with (
         patch.object(
             workspace.service_account.Credentials,
-            "from_service_account_file",
+            "from_service_account_info",
             return_value=credentials,
         ),
         patch.object(
@@ -352,7 +366,8 @@ def test_connection_diagnostics_success(capsys):
     assert "Google Workspace connection successful." in output
     assert "Directory API access: READ ONLY" in output
     assert f"Domain: {workspace.GOOGLE_DOMAIN}" in output
-    assert f"Delegated account: {workspace.DELEGATED_ADMIN}" in output
+    assert f"test-admin@{workspace.GOOGLE_DOMAIN}" not in output
+    assert "Delegated account:" not in output
     assert "Reserved user addresses found: 2" in output
     assert "Reserved group addresses found: 2" in output
     assert "Unique reserved addresses: 3" in output
@@ -465,7 +480,7 @@ def test_command_line_connection_exit_codes(
     connection_successful,
     expected_exit_code,
 ):
-    """Command-line diagnostics return appropriate process exit codes."""
+    """Execute the tracked entry point using only fictional credentials."""
     service = MagicMock()
 
     if connection_successful:
@@ -478,11 +493,32 @@ def test_command_line_connection_exit_codes(
 
     credentials = MagicMock()
 
+    # Execute the original module so coverage attributes its entry point
+    # correctly. Intercept credential existence and reads before touching disk.
+    source = workspace.__file__
+    key_bytes = json.dumps(fictional_credential()).encode("utf-8")
+
+    def fictional_file_exists(path):
+        assert path == workspace.CREDENTIALS_FILE
+        return True
+
+    def open_fictional_file(path, mode):
+        assert path == workspace.CREDENTIALS_FILE
+        assert mode == "rb"
+        return BytesIO(key_bytes)
+
     with (
-        patch("pathlib.Path.is_file", return_value=True),
+        patch("sys.argv", [str(source)]),
+        patch(
+            "src.local_storage.regular_file_exists",
+            side_effect=fictional_file_exists,
+        ) as file_check,
+        patch.object(
+            Path, "open", autospec=True, side_effect=open_fictional_file,
+        ) as key_reader,
         patch(
             "google.oauth2.service_account.Credentials."
-            "from_service_account_file",
+            "from_service_account_info",
             return_value=credentials,
         ),
         patch(
@@ -492,8 +528,10 @@ def test_command_line_connection_exit_codes(
     ):
         with pytest.raises(SystemExit) as exc_info:
             runpy.run_path(
-                workspace.__file__,
+                str(source),
                 run_name="__main__",
             )
 
     assert exc_info.value.code == expected_exit_code
+    file_check.assert_called_with(workspace.CREDENTIALS_FILE)
+    key_reader.assert_called_with(workspace.CREDENTIALS_FILE, "rb")

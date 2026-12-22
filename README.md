@@ -78,7 +78,7 @@ If PowerShell activation is unavailable, use the virtual environment's interpret
 Review the current organization-specific settings before using live employee records:
 
 - `src/config.py` defines the domain and onboarding policy defaults, including device-management and standard task requirements.
-- `src/google_workspace.py` defines the Directory API domain, delegated account, read-only scopes, and credentials-file location.
+- `src/google_workspace.py` uses the shared domain, requires an explicitly configured delegated account, and defines the fixed read-only scopes and credentials-file location.
 - `src/group_catalog.py` and `src/group_recommendations.py` define the local group catalog, policies, and recommendation rules.
 
 The current Directory API integration expects a service account credentials file at:
@@ -96,17 +96,31 @@ https://www.googleapis.com/auth/admin.directory.group.readonly
 
 The delegated account must be authorized to read both directories. Do not add write scopes to this configuration. Never copy service account credentials from another environment without authorization.
 
-A `.env.example` template is retained in the repository. The Directory API settings in the current implementation are defined in the Python configuration modules; copying the template alone does not configure the integration.
+For live directory verification, set the approved delegated account in the current PowerShell session. There is no hardcoded administrator fallback:
+
+```powershell
+$env:SHORE_GOOGLE_DELEGATED_ADMIN = Read-Host "Authorized Workspace delegated account"
+```
+
+This setting is a mailbox identity, not a password or key. Do not enter credential JSON or private key material. A `.env.example` template is retained in the repository, but it is not loaded automatically by the directory integration. The domain and credential path remain fixed in the source configuration.
+
+The key must be an ordinary, unlinked UTF-8 service-account JSON file, no larger than 64 KiB, using Google's approved OAuth token endpoint and default API universe. The application validates a bounded snapshot and passes selected fields to Google Auth rather than letting the SDK reread an unvalidated file.
 
 ### 4. Verify directory access
 
-After authorized credentials and configuration are in place, run this command from the repository root:
+After authorized credentials and configuration are in place, first validate the local key and subject without a live API request:
+
+```powershell
+python -m src.google_workspace --validate-config
+```
+
+This does not verify domain-wide delegation, account permissions or key revocation. If that check passes and a live read-only verification is authorized, run:
 
 ```powershell
 python -m src.google_workspace
 ```
 
-The diagnostic tests user and group directory access and reports aggregate reserved-address counts rather than individual email addresses. It returns a nonzero exit status when a handled credential, configuration, or API error prevents successful verification.
+The diagnostic tests user and group directory access and reports aggregate reserved-address counts rather than individual email addresses. It returns a nonzero exit status when a handled credential, configuration, authentication, transport or API error prevents successful verification. The diagnostic does not print the delegated mailbox, service-account identity, raw credential details or API error bodies.
 
 If access fails, resolve the credential or permission problem before using the application for live employee onboarding.
 

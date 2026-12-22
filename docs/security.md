@@ -35,13 +35,19 @@ The Directory API scope definitions are broader than the individual fields the p
 
 Arrange authorization through the organization's Cloud and Workspace administrators. Use a dedicated integration account with only the needed delegation scopes and an appropriately limited delegated Workspace subject. Do not grant write scopes or unrelated service permissions to resolve an authorization failure.
 
-Domain-wide delegation authorizes a service account client for specified scopes across the domain. The delegated subject configured in this code is not the only subject a stolen key could potentially be used to impersonate. Read-only access reduces mutation risk, but an exposed key can still allow unauthorized disclosure of directory information.
+Domain-wide delegation authorizes a service account client for specified scopes across the domain. The same-domain delegated subject explicitly configured in the process environment is not the only subject a stolen key could potentially be used to impersonate. Read-only access reduces mutation risk, but an exposed key can still allow unauthorized disclosure of directory information.
 
 See the [Configuration Guide](configuration.md), [Google Directory API scope definitions](https://developers.google.com/workspace/admin/directory/v1/guides/authorizing), and [Google domain-wide delegation guidance](https://developers.google.com/identity/protocols/oauth2/service-account#delegatingauthority).
 
 ## 3. Credential protection
 
 The current implementation expects a service account JSON file in the local credentials directory. This is a user-managed key, not a keyless or short-lived identity provider. Google recommends avoiding service account keys when a supported alternative is available. If the organization prohibits key files, the application needs an approved authentication redesign; do not disable organizational restrictions to make the existing implementation work.
+
+Before initialization, the directory integration requires an explicitly configured same-domain delegated mailbox, with no hardcoded fallback. It reads one bounded credential snapshot from the expected project path, rejects detected unsafe links or nonordinary files, rejects ambiguous/invalid JSON and unexpected credential types, and restricts the token endpoint to Google's standard HTTPS OAuth endpoint. Only selected validated fields are handed to the authentication library; arbitrary credential metadata cannot select another endpoint, API universe or scope. The Google Auth SDK validates and parses the private key.
+
+The offline `--validate-config` diagnostic does not contact Google. Live diagnostics and console error paths omit credential contents, delegated and service-account identities, raw OAuth errors and HTTP response bodies. Malformed directory responses and repeated pagination tokens are rejected rather than accepted as complete verification. Unexpected SDK errors or externally enabled debug logging are outside this guarantee.
+
+These controls do not establish key provenance, authenticate the human operator, enforce filesystem ACLs, prevent concurrent path substitution, or confirm live authorization. A user-managed service-account key still requires an approved lifecycle and protected storage. A same-domain address check does not establish privilege; use a dedicated, authorized subject with the least required directory-reading privileges.
 
 ### Required handling practices
 
@@ -50,7 +56,7 @@ The current implementation expects a service account JSON file in the local cred
 - Do not paste the key or private key material into source code, environment templates, support tickets, chat, screenshots, or logs.
 - Do not duplicate the key into ordinary source backups, downloadable training archives, or shared folders.
 - Rotate or retire key material according to the approved credential lifecycle and promptly remove unnecessary delegation.
-- Review authorized client scopes, delegated user permissions, and service account keys periodically.
+- Review authorized client scopes, delegated user permissions, and service account keys periodically; configure the approved mailbox in the process environment before using live directory access.
 - Use separate approved credentials and fictional records for development or training if a live test integration is required.
 
 Check the expected file's existence without printing its contents:

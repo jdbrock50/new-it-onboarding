@@ -91,14 +91,21 @@ Test-Path -LiteralPath .\credentials\shore-service-account.json -PathType Leaf
 git check-ignore -v -- credentials/shore-service-account.json
 ```
 
-After the intended authorization is in place, run the existing diagnostic:
+Supply the approved delegated mailbox in the current PowerShell session and run the offline diagnostic first:
+
+```powershell
+$env:SHORE_GOOGLE_DELEGATED_ADMIN = Read-Host "Authorized Workspace delegated account"
+python -m src.google_workspace --validate-config
+```
+
+Do not enter a password, token or credential JSON. This checks local configuration and key parsing only. When live read-only access is authorized, run the connection diagnostic:
 
 ```powershell
 python -m src.google_workspace
 Write-Host "Exit code: $LASTEXITCODE"
 ```
 
-A successful run indicates read-only access to both directories and prints aggregate address counts. The configured domain and delegated account are also printed; treat those as environment-specific information when sharing results.
+A successful live run indicates read-only access to both directories and prints the domain and aggregate address counts. The delegated and service-account identities and raw errors are not printed; treat any live output as environment-specific.
 
 If the connection fails, verify the service account, enabled Admin SDK API, authorized numeric client ID, configured delegated subject, and exact two read-only scopes described in the [Configuration Guide](configuration.md#3-google-workspace-read-only-authentication). Never add write scopes to troubleshoot read access.
 
@@ -109,7 +116,7 @@ The following are possible causes, not conclusive diagnoses based solely on an e
 | Symptom | Suggested action |
 | --- | --- |
 | Service-account credentials file not found | Verify the expected file path and approved secret-delivery process. |
-| Credential configuration error or malformed file | Confirm that an authorized service account key was supplied, not another credential type. Have the authorized administrator verify or replace it securely. |
+| Credential configuration error or malformed file | Verify the explicit same-domain delegated mailbox, expected ordinary credential file, and approved key type/endpoint. Have the authorized administrator verify or replace the key securely; do not manually alter credential metadata or bypass file checks. |
 | OAuth `unauthorized_client` or `access_denied` | Check domain-wide delegation scope authorization and that the numeric client ID and delegated subject are correct. |
 | OAuth `invalid_grant` or authentication refresh error | Verify subject identity, key validity, authorization, and system time through authorized administrators. |
 | HTTP 401 | Investigate authentication validity without logging tokens or private keys. |
@@ -122,7 +129,7 @@ Google's official references: [service-account OAuth errors](https://developers.
 
 Google notes that new delegation can take up to 24 hours to propagate in some cases. The current application's listing functions do not implement an explicit backoff/retry strategy for their paginated requests. Avoid retry loops that would amplify API throttling.
 
-The diagnostic catches some file, configuration, and HTTP errors, but other authentication or transport exceptions may propagate. Any failed or partially failed verification is not proof of username availability.
+The diagnostic catches expected configuration, file, authentication, transport and HTTP failures without displaying raw credential or response details. Malformed response structures and repeated pagination tokens also fail verification. Unexpected exceptions remain possible. Any failed or partially failed verification is not proof of username availability.
 
 ### 3.3 Incomplete verification or username collision
 

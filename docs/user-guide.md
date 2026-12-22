@@ -6,6 +6,8 @@ The application keeps local onboarding records and uses Google Workspace for rea
 
 ## 1. Before starting
 
+For live directory verification, the approved same-domain delegated account must be supplied through the `SHORE_GOOGLE_DELEGATED_ADMIN` process environment setting before launching the application. See the [Configuration Guide](configuration.md#4-validate-directory-configuration) for offline configuration validation and the separate authorized live diagnostic. A missing or invalid account/key is not successful verification.
+
 - Follow the [Installation Guide](installation.md) to prepare the application.
 - Review the [Configuration Guide](configuration.md) and verify the read-only Directory API connection before using live employee data.
 - Use an authorized workstation with access to the intended local data files.

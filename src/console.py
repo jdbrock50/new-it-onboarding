@@ -6,7 +6,9 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import uuid4
 
+from google.auth.exceptions import GoogleAuthError
 from googleapiclient.errors import HttpError
+from httplib2 import HttpLib2Error
 
 from src.audit import AuditWriteError, load_audit_events, record_audit_event
 from src.audit_export import export_audit_events_csv, export_audit_summary_csv
@@ -272,7 +274,7 @@ def _resolve_employee_email_with_details(
     ):
         try:
             reserved = lookup()
-        except (HttpError, OSError, ValueError) as exc:
+        except (HttpError, GoogleAuthError, HttpLib2Error, OSError, ValueError) as exc:
             verification_complete = False
             lookup_results[label.lower()] = "failed"
             print(f"WARNING: Google Workspace {label} lookup failed.")
