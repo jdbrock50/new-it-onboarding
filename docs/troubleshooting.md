@@ -91,14 +91,21 @@ Test-Path -LiteralPath .\credentials\shore-service-account.json -PathType Leaf
 git check-ignore -v -- credentials/shore-service-account.json
 ```
 
-After the intended authorization is in place, run the existing diagnostic:
+Supply the approved delegated mailbox in the current PowerShell session and run the offline diagnostic first:
+
+```powershell
+$env:SHORE_GOOGLE_DELEGATED_ADMIN = Read-Host "Authorized Workspace delegated account"
+python -m src.google_workspace --validate-config
+```
+
+Do not enter a password, token or credential JSON. This checks local configuration and key parsing only. When live read-only access is authorized, run the connection diagnostic:
 
 ```powershell
 python -m src.google_workspace
 Write-Host "Exit code: $LASTEXITCODE"
 ```
 
-A successful run indicates read-only access to both directories and prints aggregate address counts. The configured domain and delegated account are also printed; treat those as environment-specific information when sharing results.
+A successful live run indicates read-only access to both directories and prints the domain and aggregate address counts. The delegated and service-account identities and raw errors are not printed; treat any live output as environment-specific.
 
 If the connection fails, verify the service account, enabled Admin SDK API, authorized numeric client ID, configured delegated subject, and exact two read-only scopes described in the [Configuration Guide](configuration.md#3-google-workspace-read-only-authentication). Never add write scopes to troubleshoot read access.
 
@@ -109,7 +116,7 @@ The following are possible causes, not conclusive diagnoses based solely on an e
 | Symptom | Suggested action |
 | --- | --- |
 | Service-account credentials file not found | Verify the expected file path and approved secret-delivery process. |
-| Credential configuration error or malformed file | Confirm that an authorized service account key was supplied, not another credential type. Have the authorized administrator verify or replace it securely. |
+| Credential configuration error or malformed file | Verify the explicit same-domain delegated mailbox, expected ordinary credential file, and approved key type/endpoint. Have the authorized administrator verify or replace the key securely; do not manually alter credential metadata or bypass file checks. |
 | OAuth `unauthorized_client` or `access_denied` | Check domain-wide delegation scope authorization and that the numeric client ID and delegated subject are correct. |
 | OAuth `invalid_grant` or authentication refresh error | Verify subject identity, key validity, authorization, and system time through authorized administrators. |
 | HTTP 401 | Investigate authentication validity without logging tokens or private keys. |
@@ -122,7 +129,7 @@ Google's official references: [service-account OAuth errors](https://developers.
 
 Google notes that new delegation can take up to 24 hours to propagate in some cases. The current application's listing functions do not implement an explicit backoff/retry strategy for their paginated requests. Avoid retry loops that would amplify API throttling.
 
-The diagnostic catches some file, configuration, and HTTP errors, but other authentication or transport exceptions may propagate. Any failed or partially failed verification is not proof of username availability.
+The diagnostic catches expected configuration, file, authentication, transport and HTTP failures without displaying raw credential or response details. Malformed response structures and repeated pagination tokens also fail verification. Unexpected exceptions remain possible. Any failed or partially failed verification is not proof of username availability.
 
 ### 3.3 Incomplete verification or username collision
 
@@ -133,6 +140,10 @@ Prefer declining the unverified-email override, addressing the directory problem
 If a collision is detected with an otherwise working connection, review the proposed alternative. The application checks local history reservations and directory primary addresses and aliases. A cancelled history record can still contribute a local reservation. Do not delete a history record simply to reuse a name.
 
 ## 4. Onboarding history and identity
+
+### Employee input rejected
+
+Check the first and last names, required text fields, personal email syntax, and exact YYYY-MM-DD start date for the new employee. Remove control or hidden formatting characters introduced by copy and paste. If the employee's legitimate name cannot produce an ASCII username under the current naming convention or their email requires unsupported syntax, request the approved manual identity workflow without changing the employee's actual details. A rejection at the new-employee validation gate occurs before directory lookup and does not create a checklist or history row. Existing records are not silently repaired or rewritten by these validations.
 
 ### No onboarding records found
 
@@ -149,7 +160,7 @@ An empty new deployment can legitimately have no records. An empty list in an ex
 
 ### Missing or duplicate onboarding ID
 
-The history module provides schema migration during selected write workflows, not a standalone console migration command. The checklist and group review features require a valid onboarding ID. Preserve a verified backup and have a maintainer assess legacy columns, missing IDs, and duplicate IDs before running a controlled migration.
+Creation prepares known legacy columns and missing IDs before a single atomic CSV replacement; ambiguous existing IDs or malformed/unknown columns now block creation. The explicit legacy migration helper retains duplicate-ID repair for controlled maintenance, not as a standalone console command. The checklist and group review features require a valid onboarding ID. Preserve a verified backup and have a maintainer assess legacy columns, missing IDs, and duplicate IDs before running a controlled migration.
 
 Do not manually invent a new onboarding ID to bypass a failed review restoration. The original identity may be referenced by audit events and progress files; changing it independently can break those associations.
 
@@ -157,18 +168,22 @@ Do not manually invent a new onboarding ID to bypass a failed review restoration
 
 Verify the employee from the displayed record and approved onboarding request before confirming changes. A menu row number is not an enduring identity.
 
-Use the supported status update workflow for status corrections and document any additional accountability required by organizational policy. The application does not offer a complete employee-profile editing or record deletion menu. Do not improvise a manual CSV modification on live files; ask a maintainer to plan a controlled correction with a verified backup and consistency checks.
+Use option 5 for permitted status changes. Completed records must first reopen to In Progress, and Cancelled records must reactivate to Pending before task editing. Completion requires all saved required tasks to be complete. Enter the administrator name and reason when prompted. A stale, missing, ambiguous or malformed record must be reviewed and selected again after the underlying issue is resolved. Do not bypass the gate by editing the status CSV. The application does not offer a complete employee-profile editing or record deletion menu. Do not improvise a manual CSV modification on live files; ask a maintainer to plan a controlled correction with a verified backup and consistency checks.
 
 ### Creation stopped after writing files
 
-A creation authorization event can exist without an onboarding-created event, and a checklist or history record may already have been written before a final failure.
+A creation authorization event can exist without an onboarding-created event. When possible, a failed creation records `onboarding_creation_failed` with the failed stage. The console displays the permanent onboarding ID for reconciliation; a checklist or history record may already exist. An outcome audit failure does not roll back previous file operations.
 
 1. Stop repeating the creation action.
 2. Preserve the affected history, audit, checklist, and progress files.
-3. Determine whether the authorization, checklist, history row, and completion event exist for the intended employee.
+3. Use the onboarding ID to determine whether the authorization, checklist, history row, and success or failure outcome exist for the intended employee.
 4. Reconcile the recorded state with an authorized maintainer before retrying or repairing anything.
 
 Do not discard audit events to make a subsequent retry appear successful.
+
+### Local persistence rejected or replacement failed
+
+History, progress, and audit reads reject detected links and nonordinary storage files. Their writers synchronize a temporary snapshot before replacement; a failed replacement does not truncate the previous destination. Windows file locks, insufficient space, permissions and malformed input can still prevent writes. Use a trusted local directory, close other applications that hold the files open, verify permissions and available space, preserve the originals and any remaining temporary files, and escalate unresolved errors. Do not bypass the link checks or delete temporary files while an operation is still running.
 
 ## 5. Task progress and dashboards
 
@@ -180,8 +195,9 @@ Do not discard audit events to make a subsequent retry appear successful.
 | Authorization recorded but progress was not saved | Verify the current saved state after reopening the checklist. Investigate progress-file permissions or data errors and retry only after reconciliation. |
 | Progress saved but text checklist failed to update | The saved progress state may be correct even if the text is stale. Resolve the output problem and verify the persisted task state; a successful subsequent authorized save regenerates the text. Reopening alone does not rewrite it. |
 | Apparent progress loss after a task policy change | Compare current task categories/descriptions with the previous policy. Task IDs depend on this text. Preserve data and plan a compatible migration. |
-| Checklist named for another onboarding | Name-based checklist filenames can collide. Verify the onboarding ID and history; preserve needed output before regeneration. |
-| Completed status but incomplete task list | Overall status and task completion are separate in the current design. Reconcile the operational state and use the supported status workflow. |
+| Checklist has a long hashed filename or an older name-based file still exists | New files use a digest of the onboarding ID and the console displays their paths. Legacy files are preserved; confirm the ID in history and use an authorized task save to regenerate the selected onboarding. |
+| Checklist destination or output directory rejected | Confirm the configured directory is an ordinary operator-controlled directory and the record's destination is not a link, reparse point, directory, or multiply hard-linked file. Preserve and inspect suspicious entries through approved recovery procedures rather than removing them blindly. |
+| Completed status but incomplete task list | This can arise from older records, a later policy change, or external edits. Review the actual task state and use the supported reopen workflow. |
 | Alert appears unexpectedly or is missing | Review date, checklist completion, Cancelled status, filters, and local/UTC date differences. |
 
 The progress dashboard can display individual error rows for missing IDs or invalid record content instead of reporting progress for those rows. Do not interpret an unavailable calculation as completion.
@@ -199,7 +215,7 @@ The overdue alert builder normally includes upcoming incomplete work within seve
 
 ### Audit access or malformed audit history
 
-The audit module appends structured JSON Lines events and can fail if the file is not writable or cannot be parsed. Group approval restoration relies on the event sequence being consistent.
+The audit module validates the existing JSON Lines snapshot and adds events by atomic file replacement. It refuses to extend invalid JSON, duplicate object keys or nonobject events. A damaged audit file can block any workflow that requires an audit write. Preserve the original file, stop further writes, and have a maintainer reconcile the data from trusted backups. Group approval restoration relies on the event sequence being consistent.
 
 If audit-backed writes fail or the audit cannot be read:
 
@@ -218,7 +234,8 @@ The audit authorization of an operation is not independent evidence that its sub
 | No existing review | For a valid employee with no existing review, use the explicit start-review confirmation in option 13. |
 | No onboarding ID | Investigate history schema and identity before proceeding. |
 | Onboarding ID or employee email mismatch | Stop; verify identity and associated audit records. Do not disclose or reuse another employee's decisions. |
-| Unable to restore review | Preserve audit data and investigate the error. Do not create a duplicate review. |
+| Unable to restore review or generate a group report | Preserve audit data. Check for orphaned events, unsupported group lifecycle event types, invalid attribution or mailbox identifiers, inconsistent group metadata, counts, or transitions. Do not create a duplicate review or edit audit evidence to bypass validation. |
+| Group review has changed | Reopen option 13 and confirm the current decisions and review status. An earlier in-memory selection may no longer match the stored review. |
 | Administrator name or change reason is required | Provide the actual authorized operator's name and required reason; do not use placeholders for live actions. |
 | Repeat decision rejected | The saved group already holds that decision. No duplicate decision is needed. |
 | Completion not offered | Review membership decisions. Deferred or Not Reviewed groups remain unresolved; an empty review is also ineligible. |
@@ -352,7 +369,11 @@ Fix the underlying issue in the development branch and rerun the required CI mat
 
 ## 10. Recovery and safe escalation
 
+A status or task authorization event without a corresponding outcome requires reconciliation. Compare the correlation ID, selected onboarding ID, requested state and actual stored state. If the console says state was saved but outcome auditing failed, do not assume rollback or repeat the same action blindly. Stop, preserve the records, and arrange authorized recovery. Read-only review does not automatically regenerate the text checklist.
+
 The application uses separate local files rather than a transactional database. Back up and recover related history, task progress, and audit files as a coherent set where feasible. Checklists and reports can be generated from some underlying state, but existing exports may also be required historical records and must follow retention policy.
+
+For an offline verified copy of the three authoritative records, follow the [Backup and Recovery Guide](backup-recovery.md). The utility refuses existing destinations, invalid manifests, unexpected files, unsafe links, changed digests, and oversized records. Do not repair a failed verification by editing its manifest or deleting unexpected evidence. Preserve the failed copy under approved procedures and investigate before selecting a trusted replacement. Staging never overwrites live data and is not a business-level consistency check.
 
 For any incident involving possible data loss or partial writes:
 

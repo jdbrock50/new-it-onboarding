@@ -34,7 +34,7 @@ The diagram shows major runtime relationships and storage destinations; some con
 
 ## 2. Source module inventory
 
-The active source package contains 24 Python files, including its package initializer.
+The active source package contains 27 Python files, including its package initializer.
 
 | Module | Primary responsibility |
 | --- | --- |
@@ -42,16 +42,19 @@ The active source package contains 24 Python files, including its package initia
 | `src/main.py` | Creates the log directory, configures logging, and starts or exits the console. |
 | `src/console.py` | Main menu, input collection, employee workflows, confirmations, task progress, auditing, and group review orchestration. |
 | `src/config.py` | Domain and organization-specific onboarding defaults and policy constants. |
-| `src/employee.py` | Employee dataclass, full name, proposed identity, and combined program information. |
+| `src/employee.py` | Employee dataclass, full name, proposed identity, combined program information, and new-employee validation. |
+| `src/input_validation.py` | Single-line text and length policy, mailbox syntax, exact calendar date parsing, and additional program validation. |
 | `src/username.py` | Name normalization, username generation, and collision resolution. |
 | `src/google_workspace.py` | Delegated read-only Directory API client, user and group address discovery, and connection diagnostics. |
-| `src/history.py` | CSV history persistence, schema upgrades, UUID assignment, reserved usernames, status updates, and history queries. |
+| `src/history.py` | Validated CSV history snapshots, atomic creation and migration, UUID assignment, reserved usernames, status updates, and history queries. |
+| `src/local_storage.py` | Shared non-following file checks, duplicate-key JSON decoding, synchronized temporary-file writes, and replacement for local data stores. |
+| `src/backup_recovery.py` | Offline verified snapshots of the three authoritative data stores and isolated recovery staging. |
 | `src/onboarding.py` | Onboarding task dataclass and policy-driven task generation. |
-| `src/checklist.py` | Human-readable UTF-8 text checklist generation from employee information and task state. |
+| `src/checklist.py` | Record-specific UTF-8 checklist generation with hashed onboarding IDs and link-aware temporary-file replacement. |
 | `src/task_progress.py` | Deterministic task IDs, stored completion state, atomic JSON replacement, and progress calculations. |
 | `src/progress_dashboard.py` | Reconstructs tasks from history and summarizes saved completion states. |
 | `src/overdue_alerts.py` | Date-based classification, prioritization, filtering, and sorting of incomplete work. |
-| `src/audit.py` | Structured UTC-timestamped JSON Lines event append and loading. |
+| `src/audit.py` | Structured UTC-timestamped JSON Lines snapshots and byte-preserving logical append by atomic replacement. |
 | `src/audit_filters.py` | Case-insensitive email and event-type search, and inclusive date-range filtering. |
 | `src/audit_summary.py` | Aggregate statistics from audit events. |
 | `src/audit_export.py` | CSV exports of audit events and summaries. |
@@ -120,9 +123,9 @@ The grouped nodes simplify the graph and omit some internal imports. For example
 | `GroupReviewSummary` / `GroupApprovalReport` | Immutable reconstructed review summary and aggregate reporting model. |
 | `ReportFile` / `ReportSummary` | Local report metadata and aggregated inventory statistics. |
 
-Username generation normalizes name input to ASCII alphanumeric components, choosing the first available base username, middle-initial alternative, or numeric suffix. Identity resolution uses the configured domain and normalized reserved addresses. History reservations remain relevant even when the associated onboarding is cancelled.
+Username generation normalizes name input to ASCII alphanumeric components, choosing the first available base username, middle-initial alternative, or numeric suffix. Candidate length is bounded to 64 characters, shortening the name portion when necessary. Identity resolution uses the configured domain and normalized reserved addresses, including two reserved Workspace usernames. History reservations remain relevant even when the associated onboarding is cancelled. New employee data is validated before directory lookup and again at the history creation boundary; existing history reconstruction and row-reading behavior remain separate.
 
-The history module supplies UUIDs when creating new records. Its schema-upgrade helper fills missing fields or IDs and replaces duplicate onboarding IDs when a rewrite is needed. The console's history and task operations rely on those IDs being present and unique. A history row's displayed index is only a selection in the current list.
+The history module supplies UUIDs when creating new records. Creation prepares legacy columns and missing IDs in memory, rejects ambiguous existing IDs, and publishes the migrated snapshot and new record in one replacement. A separate explicit schema-upgrade helper retains the legacy duplicate-ID repair behavior; use it only during controlled maintenance after backing up dependent records. The console's history and task operations rely on those IDs being present and unique. A history row's displayed index is only a selection in the current list.
 
 A task ID is derived from a SHA-256 digest of serialized task category and description, truncated to 24 hexadecimal characters. Progress is stored by onboarding ID and task ID. Changing task text or categories can therefore affect how existing completion states map to regenerated tasks.
 
@@ -147,10 +150,10 @@ flowchart TD
     O -->|Yes| Reason["Record approver name, reason and override event"]
     Reason --> F
     F -->|No| Cancel
-    F -->|Yes| Auth["Persist creation authorization audit event"]
+    F -->|Yes| Auth["Assign onboarding ID and persist authorization event"]
     Auth --> AOK{"Audit write successful?"}
     AOK -->|No| Stop
-    AOK -->|Yes| Task["Generate onboarding tasks and write checklist"]
+    AOK -->|Yes| Task["Generate tasks and write checklist for that ID"]
     Task --> Hist["Save onboarding history with UUID"]
     Hist --> Done["Append onboarding-created event"]
     Done --> DOK{"Final audit append successful?"}
@@ -162,24 +165,24 @@ The simplified success and handled-failure flow omits some exception branches. R
 
 ### Directory API adapter
 
-The integration loads a service account key using the Google authentication library, sets the approved read-only scopes, delegates to the configured Workspace subject, and builds a Directory API service. It queries users and groups using the configured domain; each lookup follows page tokens and handles aliases in addition to primary addresses.
+The adapter imports the shared domain and obtains an explicitly authorized same-domain delegated subject from the process environment. It validates a bounded, link-checked service-account JSON snapshot, restricts the token endpoint and supported universe, and passes only selected fields to the Google authentication library with the exact read-only scopes. Offline configuration validation stops after credential construction; live requests separately build a Directory API service. User and group lookups share response-shape and page-token validation, including repeated-token detection, and handle aliases in addition to primary addresses.
 
-The two lookup functions return normalized local-part sets. A failed page raises rather than returning a partial set as a successful result. The console independently handles certain lookup errors, keeps any separately successful directory results, and marks the overall verification incomplete. Other unhandled exceptions can interrupt the workflow.
+The two lookup functions return normalized local-part sets. A failed or malformed page raises rather than returning a partial set as a successful result. The console independently handles expected authentication, transport, API and configuration lookup errors, keeps any separately successful directory results, and marks the overall verification incomplete. Other unhandled exceptions can interrupt the workflow.
 
 The configured scopes, key file, and delegated subject are reviewed in the [Configuration Guide](configuration.md). No account or group membership write method is part of this workflow.
 
 ### Transaction boundaries
 
-The current create path is audit authorization, task and checklist creation, history persistence, and finally an audit outcome event. These operations are not a single transaction. A partial write may result in a checklist or record without a subsequent completion event. The operator must inspect persisted state before retrying.
+The create path assigns a permanent onboarding UUID before audit authorization, then generates tasks and a checklist, persists the history row with that UUID, and records a correlated success event. If task generation, checklist writing, or history persistence fails after authorization, the console attempts a correlated `onboarding_creation_failed` event identifying the failed stage and prints the ID for reconciliation. If the success audit fails, the existing data is preserved and the operator is warned. These operations are not a single transaction; inspect persisted state before retrying.
 
 ## 5. Local persistence design
 
 | Store | Format | Purpose and write behavior |
 | --- | --- | --- |
-| `data/onboarding_history.csv` | CSV | Employee information, onboarding IDs, timestamps, and status. New records are appended; status updates and schema migration can rewrite the file. |
-| `data/onboarding_audit.jsonl` | JSON Lines | Structured events with UTC timestamps, event type, employee email, and event details. Each event append is flushed and synchronized. |
-| `data/task_progress.json` | JSON | Per-onboarding task completion state and latest update timestamps. Saved via a temporary file and replacement of the target path. |
-| `output/` | UTF-8 text checklist files; local coverage artifacts | Human-readable checklists regenerated from the employee model and saved task state. Employee-name-based checklist filenames are not unique identifiers. |
+| `data/onboarding_history.csv` | CSV | Employee information, onboarding IDs, timestamps, and status. New records, status updates and schema migration publish a complete CSV through a synchronized same-directory temporary file followed by replacement. |
+| `data/onboarding_audit.jsonl` | JSON Lines | Structured events with UTC timestamps, event type, employee email, and event details. Each logical append validates the previous JSONL snapshot, preserves its bytes, adds the new line, and synchronizes and replaces the entire file. |
+| `data/task_progress.json` | JSON | Per-onboarding task completion state and latest update timestamps. Validates all nested saved task states before reading or writing, then synchronizes and replaces a complete JSON snapshot. |
+| `output/` | UTF-8 text checklist files; local coverage artifacts | Human-readable checklists regenerated from the employee model and saved task state. The filename is derived from the SHA-256 digest of the trimmed onboarding ID; regeneration uses the same ID. Initial creation refuses an already-existing record-specific checklist; regeneration may replace it. Legacy name-based files remain unchanged. |
 | `reports/` | Timestamped CSV files | Audit-event, audit-summary, and group-approval report exports. The group approval exporter uses exclusive file creation. |
 | `logs/app.log` | Text log | Startup, shutdown, and application logging using Python logging handlers. |
 | `credentials/` | Service account JSON file | Locally configured authentication material, excluded from normal version control. |
@@ -201,7 +204,9 @@ The following is an illustrative task-progress structure with fictional identifi
 }
 ```
 
-An atomic JSON replacement reduces partial-file writes for task progress but does not provide concurrency control, transactional coordination with other data stores, or authenticated write access. History rewrites and checklist writes have different persistence guarantees. See the [Security and Privacy Guide](security.md) for operational safeguards and recovery considerations.
+History, task progress and audit use the shared local storage helper to reject detected links, reparse points, nonregular destinations, and multiply hard-linked files. A complete temporary snapshot is flushed, synchronized and closed before replacement; the separate checklist writer also synchronizes its temporary file. Malformed CSV structure, duplicate JSON keys and invalid nested completion states block relevant reads and writes instead of being silently discarded. Audit append reads and copies the full existing log, so its cost grows with the log; this design is for modest, single-operator local files. No parent-directory synchronization, preservation of custom file ACLs, concurrency lock, or multi-store transaction is guaranteed. The configured storage roots and their ancestors must remain trusted. See the [Security and Privacy Guide](security.md) for operational safeguards and recovery considerations.
+
+The separate `backup_recovery.py` command-line module copies only the three named authoritative stores into an exclusively created external directory, writes a versioned manifest with size and SHA-256 metadata last, and verifies the exact inventory and bytes. Recovery stages a verified snapshot in a new directory, preserving its manifest; it does not replace live files. This is an offline operation with bounded in-memory reads, not a transactional storage engine, cryptographically authenticated backup or encrypted repository. See the [Backup and Recovery Guide](backup-recovery.md).
 
 ## 6. Task generation and dashboards
 
@@ -229,7 +234,9 @@ flowchart TD
 
 In the actual alert workflow, program and location filters are applied to history records before task reconstruction, while priority filtering and sorting occur after classification. The diagram compresses the read-only dashboard and the explicit checklist write workflow to show their shared data dependencies.
 
-Overall onboarding status and checklist completion are independent. Updating a task does not mark the history record Completed; selecting Completed in the history action does not enforce fully completed tasks or completed group reviews. The current status-update action does not have its own audit event.
+Status and task completion are separate persisted fields, with an enforced lifecycle. Pending can move to In Progress or Cancelled; In Progress can move to Completed or Cancelled; Completed can reopen to In Progress; Cancelled can reactivate to Pending. No other transition is supported. Tasks cannot be changed through the checklist menu on a terminal record.
+
+The status backend independently verifies the selected ID and unchanged snapshot against the current CSV schema, validates the transition and attribution, and checks persisted progress against current required tasks before completion. It records authorization, replaces history, and records the correlated outcome. Task toggles likewise record authorization and an outcome. Failure to append an outcome after a state write is explicitly reported; this is not a cross-file transaction. Updating a task does not automatically mark status Completed, and the completion gate does not independently validate group-review completion or live provisioning.
 
 The overdue-alert function uses the local date and a default seven-day upcoming window. It excludes cancelled records and completed or empty checklists; invalid rows are surfaced as errors. The separate upcoming-hires history query uses the UTC date. This difference should be reviewed in future date-handling changes.
 
@@ -264,7 +271,9 @@ flowchart LR
     Review --> Summary["Review summary and CSV export"]
 ```
 
-The review service uses the permanent onboarding ID and employee email, enforces valid state transitions, and appends events before updating the in-memory decision model. Restoring a review replays creation, decision, completion, and reopening events with consistency checks. The console checks that the restored review belongs to the selected onboarding and employee before displaying or changing decisions.
+The review service uses the permanent onboarding ID and normalized employee email, validates attribution and actionable recommendation metadata, and appends events before updating the in-memory decision model. Creation, decision, completion, and reopening events are replayed in stored order. The validator rejects orphaned or unsupported lifecycle events, noncanonical identifiers, incorrect group metadata, invalid counts, and inconsistent transitions. The console also rejects ambiguous history IDs and missing or mismatched restored employee identities before displaying decisions.
+
+Each restored review includes a revision derived from its event count and the number of reopenings. Before a mutation, the service restores the persisted review and compares the selected snapshot, including revision and group state. Drafts created with the in-memory constructor must first be started through the audited creation service. Reporting derives all review summaries and reopening counts from a single validated snapshot. There is no new persisted event schema and no concurrent writer lock.
 
 Example audit event types include `group_review_created`, `group_decision_recorded`, `group_decision_changed`, `group_review_completed`, and `group_review_reopened`.
 
@@ -333,14 +342,14 @@ See the [Testing and Coverage Assessment](testing-coverage.md) for checkpoint me
 | --- | --- |
 | Module constants duplicated across identity, directory, and group configuration | Central typed configuration model with validation and approved external settings. |
 | Large console module coordinates input, presentation, and persistence | Introduce smaller workflow/controller functions and clearly defined service boundaries. |
-| Separate employee reconstruction and filename logic | Share validated mapping and use stable onboarding IDs for collision-resistant checklist filenames. |
+| Separate employee reconstruction and record-specific checklist naming | Share validated employee mapping and extend remaining file safeguards to report exports and logs. |
 | Mutable CSV history, JSON task progress, and appended audit events | Evaluate transactional persistence, schema migrations, recoverable cross-record updates, and concurrency controls. |
 | Recorded administrator names rather than authenticated operator identities | Add verified operator attribution, authorization, and decision accountability. |
-| Separate overall status, checklist completion, and group review status | Define explicit lifecycle rules and audited status transitions while preserving legitimate exceptions. |
+| Separate overall status, checklist completion, and group review status | Evaluate additional organization-approved completion criteria and authenticated authorization beyond the implemented local lifecycle. |
 | Audit records are local and not tamper-evident | Evaluate protected audit storage, durable outcomes, reconciliation, and retention procedures. |
 | Local calendar date and UTC date defaults in different functions | Adopt an explicit time-reference policy and test boundary conditions. |
 | Static group recommendation catalog | Establish approved, versioned policy data maintenance with validation and historical review compatibility. |
-| Stored service-account key and fixed credential configuration | Assess an approved authentication redesign and externalized secrets/settings. |
+| Stored service-account key and explicitly configured local subject | Assess an approved keyless authentication redesign and managed secret delivery. |
 | Tests primarily execute against isolated local fixtures | Add a dedicated training mode, controlled integration testing, backup/recovery exercises, and deployment acceptance checks. |
 
 These changes should be planned as separate development milestones with explicit migration and compatibility analysis. The security priorities in the [Security and Privacy Guide](security.md) should be considered before broad deployment.

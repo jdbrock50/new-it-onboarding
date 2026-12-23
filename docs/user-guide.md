@@ -6,6 +6,8 @@ The application keeps local onboarding records and uses Google Workspace for rea
 
 ## 1. Before starting
 
+For live directory verification, the approved same-domain delegated account must be supplied through the `SHORE_GOOGLE_DELEGATED_ADMIN` process environment setting before launching the application. See the [Configuration Guide](configuration.md#4-validate-directory-configuration) for offline configuration validation and the separate authorized live diagnostic. A missing or invalid account/key is not successful verification.
+
 - Follow the [Installation Guide](installation.md) to prepare the application.
 - Review the [Configuration Guide](configuration.md) and verify the read-only Directory API connection before using live employee data.
 - Use an authorized workstation with access to the intended local data files.
@@ -65,7 +67,9 @@ The console prompts for the following details in order:
 | Start date | Required; use YYYY-MM-DD. |
 | Device needs | Choose the appropriate numbered options. |
 
-The console checks that required fields are not blank and that the date can be parsed. It is not a substitute for confirming the accuracy of the identity, email address, role, and employment information.
+The console checks required fields, single-line text, and the exact YYYY-MM-DD calendar date format. Ordinary text fields allow up to 256 characters; additional programs allow up to 32 items, each up to 256 characters, within a 2,048-character prompt. Control characters, hidden formatting characters, and line separators are rejected. Names and program labels retain their Unicode spelling.
+
+Personal email must have conventional unquoted mailbox syntax with an ASCII local part and a valid domain (internationalized domain labels are supported). This is a local syntax check, not a test of ownership, deliverability, or consent. If an authorized address requires unsupported syntax, use the approved manual workflow. Do not substitute an inaccurate address or name simply to pass validation.
 
 ### 3.2 Select device requirements
 
@@ -85,7 +89,9 @@ Device-specific tasks are generated from the configured policy. Staff must perfo
 
 ### 3.3 Review the proposed username
 
-The application checks local onboarding history and both Workspace directories, including aliases, then applies the configured naming convention. It tries first initial plus last name, then includes the middle initial if available, then tries a numeric suffix.
+The application checks local onboarding history and both Workspace directories, including aliases, then applies the configured naming convention. It tries first initial plus last name, then includes the middle initial if available, then tries a numeric suffix. Candidates are limited to 64 ASCII alphanumeric characters, shortening the normalized name portion when needed to retain the suffix. The reserved usernames `abuse` and `postmaster` are skipped.
+
+The first and last names must produce a normalized component beginning with a Latin letter under the current naming convention. If a legitimate name cannot be represented, stop and request the approved identity exception process rather than altering the employee's legal name. Middle names without a usable normalized component are preserved in display information but do not contribute an initial.
 
 Review the verification status and proposed email in the summary. A reported collision is handled by generating an alternate proposal, not by changing an existing Google account.
 
@@ -114,7 +120,7 @@ At the final confirmation, enter Y or Yes to create the local onboarding or decl
 
 On success, the application displays the proposed Shore email, generated text checklist path, and onboarding history path. The new history record starts with status Pending and a unique onboarding ID.
 
-If the application warns that checklist or history files may already exist after an audit failure, inspect the saved files and audit events before repeating the creation action.
+If creation stops after authorization, record the displayed onboarding ID and inspect the checklist, history and correlated audit authorization and outcome before retrying. A checklist can exist without a history row, and a history row can exist without a success audit. New creation refuses to overwrite a checklist already present for its ID. The application preserves those records rather than attempting automatic rollback. Malformed or unsafe local storage blocks relevant operations; contact a maintainer rather than replacing or editing the files yourself.
 
 ## 4. View onboarding records (options 2, 3, and 4)
 
@@ -133,6 +139,7 @@ Review the displayed employee, program, position, location, email, start date, e
 3. Verify the selected employee and current status.
 4. Choose the desired status from the list below.
 5. Confirm the change with Y or Yes, or decline to leave the status unchanged.
+6. Enter the administrator name and a meaningful reason when prompted. Both are required. The name is operator-entered attribution, not an authenticated login.
 
 | Selection | Status | Suggested operational meaning |
 | ---: | --- | --- |
@@ -142,16 +149,25 @@ Review the displayed employee, program, position, location, email, start date, e
 | 4 | Cancelled | The onboarding should not continue. |
 | 5 | Cancel | Return without changing status. |
 
-The suggested meanings are operating conventions, not enforced transition rules. The application allows the operator to select a valid status without requiring a completed checklist or completed group review. Always verify those independently before marking an onboarding Completed.
+The application enforces these transitions:
+
+| Current status | Permitted next status |
+| --- | --- |
+| Pending | In Progress, Cancelled |
+| In Progress | Completed, Cancelled |
+| Completed | In Progress (reopen) |
+| Cancelled | Pending (reactivate) |
+
+Selecting the existing status or an unlisted transition is rejected. Before marking Completed, the application requires every currently generated required checklist task to have a saved completed state. This is a local task-state check, not live provisioning verification or an independent group-review completion check. Verify group decisions and actual access separately.
 
 Cancellation changes the history status; it does not delete the record, release its reserved local username, retract group decisions, or remove a live account. History-related username reservations may include cancelled records.
 
-The current status-update method writes the history record and its update timestamp. It does not record a separate status-change audit event. Follow the organization's operational change-record requirements when a status change requires additional accountability.
+The status update checks the selected permanent ID and current record snapshot, requires a saved authorization audit event, replaces the history CSV, then records a correlated successful outcome event. Failure during the history write attempts a correlated failure event. If the outcome audit fails after history is saved, stop and reconcile both stores before retrying. Reopening or reactivating preserves the existing tasks and audit history.
 
 ## 6. Manage onboarding checklists (option 10)
 
 1. Select employee history by number or cancel with C.
-2. Verify the employee and overall onboarding status.
+2. Verify the employee and overall onboarding status. Only Pending and In Progress records can be edited; reopen Completed or reactivate Cancelled records first. Records with ambiguous IDs are rejected.
 3. Review the regenerated task list and recorded completion marks.
 4. Enter a task number to toggle it between pending and complete.
 5. Confirm the requested task change.
@@ -161,11 +177,13 @@ The console displays `[ ]` for pending tasks and `[X]` for completed tasks. The 
 
 Task states are saved in `data/task_progress.json`, keyed by permanent onboarding ID and deterministic task ID. Generating a new checklist file reflects the saved task states. Toggle operations do not automatically change the overall onboarding status.
 
-A required audit authorization event precedes any saved task state change. If writing progress fails, the audit authorization alone does not mean the task was marked complete. Reopen the checklist to inspect its actual saved state.
+A required audit authorization event precedes any saved task state change. A correlated outcome event follows the saved change, or a failure event is attempted if the progress write fails. If the outcome audit fails after progress is saved, the console does not regenerate the text checklist and tells you to reconcile local records before retrying. Authorization alone does not prove a successful save or real-world task completion.
 
 If the text checklist cannot be rewritten after a progress save, the saved JSON task state remains authoritative for checklist progress. Resolve the write problem and verify the displayed tasks when reopening the menu; a successful subsequent approved task save regenerates the checklist. Opening the menu alone does not automatically rewrite the file.
 
-The generated text filename is based on employee first and last names. Two employees with the same first and last names, or a repeat onboarding, may use the same filename. Verify the permanent onboarding ID and local history rather than relying on the checklist filename as a unique identifier. Preserve required earlier output before regenerating it.
+New checklists use the permanent onboarding ID instead of employee names. Their filename is `onboarding_<sha256>.txt`, where the digest is calculated from the trimmed ID encoded as UTF-8. Each distinct onboarding ID has its own filename, and subsequent successful task saves regenerate that record's checklist at the same path. The console displays the generated or updated path. The employee name and other checklist details remain inside the file, so continue to protect its contents.
+
+Older name-based checklist files are not renamed, deleted, or overwritten by this change. A successful task save for an older onboarding with a valid ID creates its new record-specific checklist. Preserve earlier files according to the approved records-retention procedure, and verify the onboarding ID against history before acting on a legacy checklist.
 
 ## 7. Monitor progress and overdue work (options 11 and 12)
 
@@ -175,7 +193,7 @@ Option 11 shows each employee's overall status, saved checklist completion count
 
 A record with an unavailable progress calculation is not a completed checklist. Investigate the identified record before using its results for operational decisions.
 
-A completed checklist and a Completed overall status are separate conditions. Use this dashboard to reconcile them rather than assuming one implies the other.
+A completed checklist does not automatically set the overall status to Completed. A new transition to Completed requires all currently required tasks to be recorded complete. Older records or later policy changes may still produce discrepancies; use this dashboard to reconcile them.
 
 ### 7.2 Overdue Onboarding Alerts
 
@@ -227,11 +245,11 @@ Starting a review returns to the main workflow. Select option 13 again for the s
 | Deferred | The decision remains unresolved pending further review. |
 | Not Reviewed | Initial state for groups without a saved decision; not a selectable new decision. |
 
-Changing a previous decision requires a reason. Saving the same decision again is rejected by the approval service.
+Changing a previous decision requires a reason. Saving the same decision again is rejected by the approval service. Administrator names, group names, reasons and notes accepted by the approval service must be bounded single-line text (at most 1,024 characters). A stale review cannot be saved; reopen option 13 and recheck the current decisions before confirming a new action.
 
 The confirmation records an audit-backed local decision only. Perform any actual access assignment through the appropriate authorized system after verifying current group eligibility.
 
-Reopen option 13 to select another group. If identity or onboarding-ID information does not match the selected employee, the console blocks the decision view; investigate that error rather than attempting to create a duplicate review.
+Reopen option 13 to select another group. If the onboarding ID is ambiguous, the restored employee identity is missing, or identity information does not match the selected employee, the console blocks the decision view; investigate rather than attempting to create a duplicate review. Invalid or orphaned group lifecycle events anywhere in the audit history block restoration and group reporting until reviewed.
 
 ### 8.3 Complete a review
 
@@ -270,7 +288,7 @@ If a save, restore, completion, or reopening fails, verify the audit history bef
 
 Options 6 and 8 accept an optional case-insensitive partial email match, case-insensitive exact event-type match, and inclusive UTC start and end dates in YYYY-MM-DD format. Either date may be left blank. Leave all fields blank to work with the entire audit log. The audit viewer still shows only up to 20 most recent matches, whereas the event export includes all matching records.
 
-Reports are based on recorded audit events, not independent proof of live access or a complete inventory of all administrator activity. Only selected actions have explicit audit events. For example, group review creation, decisions and revisions, completion, reopening, and task-progress authorization are audit-backed operations; the overall status-update action writes history directly.
+Reports are based on recorded audit events, not independent proof of live access or a complete inventory of all administrator activity. Only selected actions have explicit audit events. For example, group review creation, decisions and revisions, completion, reopening, task-progress changes, and overall status updates are audit-backed operations.
 
 Reports generated through options 8, 9, and 15 are placed under `reports/` with timestamped filenames. If the underlying records are absent or no events match an event filter, a report may not be created. Review the displayed result and file path rather than assuming export success.
 
@@ -373,4 +391,4 @@ Before setting an employee's overall status to Completed, verify:
 - [ ] Any exception, deferred work, or audit inconsistency has been resolved or recorded according to organizational procedures.
 - [ ] Necessary records and reports are retained securely.
 
-This checklist is an operational recommendation; the current status update action does not enforce each condition. The operator remains responsible for verifying the actual provisioning work.
+This checklist is an operational recommendation; the status update enforces saved required-task completion, not every operational condition listed above. The operator remains responsible for verifying the actual provisioning work.

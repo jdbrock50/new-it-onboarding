@@ -1,10 +1,14 @@
 """Console interface for the Shore IT Onboarding application."""
 
-import json
+import csv
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from pathlib import Path
+from uuid import uuid4
 
+from google.auth.exceptions import GoogleAuthError
 from googleapiclient.errors import HttpError
+from httplib2 import HttpLib2Error
 
 from src.audit import AuditWriteError, load_audit_events, record_audit_event
 from src.audit_export import export_audit_events_csv, export_audit_summary_csv
@@ -13,7 +17,7 @@ from src.audit_summary import summarize_audit_events
 from src.checklist import create_checklist
 from src.config import GOOGLE_DOMAIN
 from src.console_reporting_dashboard import run_reporting_dashboard
-from src.employee import Employee
+from src.employee import Employee, employee_from_history, validate_new_employee
 from src.google_workspace import (
     get_workspace_group_usernames,
     get_workspace_usernames,
@@ -31,14 +35,25 @@ from src.group_approval_reporting import (
     generate_group_approval_report,
 )
 from src.group_recommendations import recommend_groups
+from src.input_validation import (
+    clean_text,
+    parse_additional_programs,
+    parse_start_date,
+    validate_email,
+)
 from src.history import (
+    ACTIVE_STATUSES,
     VALID_STATUSES,
+    StatusOutcomeAuditError,
+    StatusPolicyError,
+    StatusWriteError,
     get_existing_usernames,
     get_pending_onboardings,
     get_upcoming_hires,
     load_onboarding_history,
     save_onboarding_record,
     update_onboarding_status,
+    validate_status_transition,
 )
 from src.onboarding import generate_onboarding_tasks
 from src.overdue_alerts import build_overdue_alerts
@@ -48,7 +63,7 @@ from src.task_progress import (
     calculate_task_progress,
     set_task_completed,
 )
-from src.username import resolve_username
+from src.username import resolve_username, validate_required_name
 
 DEVICE_OPTIONS = {
     "1": "Chromebook",
@@ -100,21 +115,49 @@ def display_menu() -> None:
     print()
 
 
-def get_required_input(prompt: str) -> str:
-    """Prompt until the user enters a non-empty value."""
+def get_required_input(
+    prompt: str, validator: Callable[[str], str] = clean_text
+) -> str:
+    """Prompt until a nonempty, valid value is supplied."""
     while True:
-        value = input(prompt).strip()
-        if value:
-            return value
-        print("This field is required. Please try again.")
+        value = input(prompt)
+        if not value.strip():
+            print("This field is required. Please try again.")
+            continue
+        try:
+            return validator(value)
+        except ValueError as exc:
+            print(f"Invalid input: {exc} Please try again.")
+
+
+def get_optional_input(prompt: str) -> str:
+    """Accept an empty optional field or a validated single-line value."""
+    while True:
+        value = input(prompt)
+        if not value.strip():
+            return ""
+        try:
+            return clean_text(value)
+        except ValueError as exc:
+            print(f"Invalid input: {exc} Please try again.")
+
+
+def get_additional_programs() -> list[str]:
+    """Prompt until the optional program list satisfies the local policy."""
+    while True:
+        value = input("Additional programs (comma-separated, optional): ")
+        try:
+            return parse_additional_programs(value)
+        except ValueError as exc:
+            print(f"Invalid input: {exc} Please try again.")
 
 
 def get_start_date() -> date:
     """Prompt for and validate an employee start date."""
     while True:
-        value = input("Start date (YYYY-MM-DD): ").strip()
+        value = input("Start date (YYYY-MM-DD): ")
         try:
-            return date.fromisoformat(value)
+            return parse_start_date(value)
         except ValueError:
             print("Invalid date. Please use YYYY-MM-DD.")
 
@@ -147,6 +190,10 @@ def get_device_needs() -> list[str]:
             if choice.strip()
         ]
 
+        if not choices:
+            print("Please make a selection.")
+            continue
+
         if any(choice not in DEVICE_OPTIONS for choice in choices):
             print(
                 "Invalid selection. "
@@ -177,23 +224,20 @@ def collect_employee_information() -> Employee:
     print("=" * 60)
     print()
 
-    first_name = get_required_input("First name: ")
-    middle_name = input("Middle name (optional): ").strip()
-    last_name = get_required_input("Last name: ")
+    first_name = get_required_input(
+        "First name: ", lambda value: validate_required_name(value, "First name")
+    )
+    middle_name = get_optional_input("Middle name (optional): ")
+    last_name = get_required_input(
+        "Last name: ", lambda value: validate_required_name(value, "Last name")
+    )
     job_title = get_required_input("Position: ")
     department = get_required_input("Department: ")
     program = get_required_input("Primary program (enter None if not applicable): ")
-    additional_programs_text = input(
-        "Additional programs (comma-separated, optional): "
-    ).strip()
-    additional_programs = [
-        item.strip()
-        for item in additional_programs_text.split(",")
-        if item.strip()
-    ]
+    additional_programs = get_additional_programs()
     location = get_required_input("Location: ")
     supervisor = get_required_input("Supervisor: ")
-    personal_email = get_required_input("Personal email: ")
+    personal_email = get_required_input("Personal email: ", validate_email)
     start_date = get_start_date()
     device_needs = get_device_needs()
 
@@ -230,7 +274,7 @@ def _resolve_employee_email_with_details(
     ):
         try:
             reserved = lookup()
-        except (HttpError, OSError, ValueError) as exc:
+        except (HttpError, GoogleAuthError, HttpLib2Error, OSError, ValueError) as exc:
             verification_complete = False
             lookup_results[label.lower()] = "failed"
             print(f"WARNING: Google Workspace {label} lookup failed.")
@@ -352,9 +396,19 @@ def display_group_recommendations(employee: Employee) -> None:
 def create_new_onboarding() -> None:
     """Create a new employee onboarding with required audit checkpoints."""
     employee = collect_employee_information()
-    username, shore_email, verified, lookup_results = (
-        _resolve_employee_email_with_details(employee)
-    )
+    try:
+        validate_new_employee(employee)
+    except ValueError:
+        print("Invalid employee information. No onboarding was created.")
+        return
+    try:
+        username, shore_email, verified, lookup_results = (
+            _resolve_employee_email_with_details(employee)
+        )
+    except (OSError, ValueError, TypeError) as exc:
+        print(f"Unable to resolve employee identity ({type(exc).__name__}).")
+        print("Review local history before retrying. No onboarding was created.")
+        return
 
     if not _record_required_audit_event(
         "verification_completed",
@@ -454,42 +508,63 @@ def create_new_onboarding() -> None:
         print("Onboarding cancelled.")
         return
 
-    # A durable authorization event must exist before creating any records.
+    # Correlate creation authorization and outcome with the permanent ID.
+    onboarding_id = str(uuid4())
+    creation_details = {
+        "onboarding_id": onboarding_id,
+        "verification_complete": verified,
+        "override_approved": not verified,
+        "administrator_name": administrator_name,
+    }
     if not _record_required_audit_event(
         "onboarding_creation_authorized",
         shore_email=shore_email,
-        details={
-            "verification_complete": verified,
-            "override_approved": not verified,
-            "administrator_name": administrator_name,
-        },
+        details=creation_details,
     ):
         return
 
-    tasks = generate_onboarding_tasks(employee, shore_email=shore_email)
-    checklist_path = create_checklist(
-        employee,
-        tasks,
-        shore_email=shore_email,
-    )
-    history_path = save_onboarding_record(
-        employee,
-        shore_email=shore_email,
-    )
+    stage = "checklist"
+    try:
+        tasks = generate_onboarding_tasks(employee, shore_email=shore_email)
+        checklist_path = create_checklist(
+            employee,
+            tasks,
+            shore_email=shore_email,
+            onboarding_id=onboarding_id,
+            replace_existing=False,
+        )
+        stage = "history"
+        history_path = save_onboarding_record(
+            employee,
+            shore_email=shore_email,
+            onboarding_id=onboarding_id,
+        )
+    except (OSError, ValueError, TypeError, csv.Error) as exc:
+        _record_required_audit_event(
+            "onboarding_creation_failed",
+            shore_email=shore_email,
+            details={
+                **creation_details, "stage": stage,
+                "error_type": type(exc).__name__,
+            },
+        )
+        print(f"Unable to complete onboarding creation ({type(exc).__name__}).")
+        print("WARNING: Checklist/history may already exist; review them manually.")
+        print(f"Onboarding ID: {onboarding_id}")
+        return
 
     # This event follows the side effects: it must never claim success early.
     if not _record_required_audit_event(
         "onboarding_created",
         shore_email=shore_email,
         details={
-            "verification_complete": verified,
-            "override_approved": not verified,
-            "administrator_name": administrator_name,
+            **creation_details,
             "checklist_path": str(checklist_path),
             "history_path": str(history_path),
         },
     ):
         print("WARNING: Checklist/history may already exist; review them manually.")
+        print(f"Onboarding ID: {onboarding_id}")
         return
 
     print()
@@ -769,12 +844,16 @@ def select_new_status() -> str | None:
 
 
 def update_status() -> None:
-    """Allow the user to update an onboarding status."""
+    """Request an attributed, audited change to a selected onboarding record."""
     print()
     print("UPDATE ONBOARDING STATUS")
     print("=" * 60)
 
-    records = load_onboarding_history()
+    try:
+        records = load_onboarding_history()
+    except (OSError, ValueError, csv.Error) as exc:
+        print(f"Unable to read onboarding history ({type(exc).__name__}).")
+        return
     if not records:
         print()
         print("No onboarding records found.")
@@ -782,7 +861,6 @@ def update_status() -> None:
 
     display_records(records)
     record_number = select_history_record(records)
-
     if record_number is None:
         print()
         print("Status update cancelled.")
@@ -790,14 +868,10 @@ def update_status() -> None:
 
     selected_record = records[record_number - 1]
     full_name = get_record_full_name(selected_record)
-
     print()
     print("-" * 60)
     print(f"Employee: {full_name}")
-    print(
-        "Current Status: "
-        f"{selected_record.get('status', '')}"
-    )
+    print(f"Current Status: {selected_record.get('status', '')}")
 
     new_status = select_new_status()
     if new_status is None:
@@ -805,55 +879,53 @@ def update_status() -> None:
         print("Status update cancelled.")
         return
 
+    try:
+        validate_status_transition(selected_record.get("status", ""), new_status)
+    except ValueError as exc:
+        print(f"{exc} No status change was made.")
+        return
+
     print()
     confirmation = input(
         f"Change status to '{new_status}'? (Y/N): "
     ).strip().lower()
-
     if confirmation not in {"y", "yes"}:
         print()
         print("Status update cancelled.")
         return
 
-    updated_record = update_onboarding_status(
-        record_number,
-        new_status,
-    )
+    administrator_name = get_required_input("Administrator name: ")
+    change_reason = get_required_input("Status change reason: ")
+    try:
+        updated_record = update_onboarding_status(
+            selected_record,
+            new_status,
+            administrator_name=administrator_name,
+            change_reason=change_reason,
+        )
+    except StatusOutcomeAuditError:
+        print("WARNING: Status was saved, but the outcome audit could not be recorded.")
+        print("Review history and audit records before retrying.")
+        return
+    except AuditWriteError:
+        print("Status change authorization could not be audited. No status change was made.")
+        return
+    except StatusWriteError:
+        print("Unable to save status change. Review history and audit records before retrying.")
+        return
+    except (ValueError, OSError, TypeError, csv.Error) as exc:
+        print(f"Status update rejected ({type(exc).__name__}). No status change was made.")
+        # Policy and consistency violations have operator-readable, non-sensitive
+        # messages; IO and malformed data errors should not expose raw paths/data.
+        if isinstance(exc, StatusPolicyError):
+            print(str(exc))
+        return
 
     print()
     print("Onboarding status updated successfully.")
     print(f"Employee: {get_record_full_name(updated_record)}")
     print(f"Status: {updated_record['status']}")
     print(f"Updated: {updated_record['updated_at']}")
-
-
-def employee_from_history(record: dict[str, str]) -> Employee:
-    """Reconstruct an employee from an existing history row."""
-    devices = [item.strip() for item in record.get("devices", "").split(",")]
-    try:
-        additional_programs = json.loads(record.get("additional_programs") or "[]")
-    except (ValueError, TypeError):
-        additional_programs = []
-    if not isinstance(additional_programs, list):
-        additional_programs = []
-    additional_programs = [
-        value.strip() for value in additional_programs
-        if isinstance(value, str) and value.strip()
-    ]
-    return Employee(
-        first_name=record["first_name"],
-        middle_name=record.get("middle_name", ""),
-        last_name=record["last_name"],
-        job_title=record["position"],
-        program=record["program"],
-        department=record.get("department", ""),
-        additional_programs=additional_programs,
-        location=record["location"],
-        supervisor=record["supervisor"],
-        start_date=date.fromisoformat(record["start_date"]),
-        personal_email=record["personal_email"],
-        device_needs=[item for item in devices if item and item.lower() != "none"],
-    )
 
 
 def manage_onboarding_checklist() -> None:
@@ -880,6 +952,16 @@ def manage_onboarding_checklist() -> None:
     onboarding_id = record.get("onboarding_id", "").strip()
     if not onboarding_id:
         print("This record has no onboarding ID. No changes were made.")
+        return
+    if sum(
+        (candidate.get("onboarding_id") or "").strip() == onboarding_id
+        for candidate in records
+    ) != 1:
+        print("This onboarding ID is ambiguous. No changes were made.")
+        return
+    if record.get("status") not in ACTIVE_STATUSES:
+        print("Checklist changes require a Pending or In Progress onboarding.")
+        print("Reopen or reactivate the record through the status menu first.")
         return
     try:
         employee = employee_from_history(record)
@@ -925,30 +1007,48 @@ def manage_onboarding_checklist() -> None:
             print("No changes made.")
             continue
 
-        # Authorization audit is written before changing persisted task state.
+        # Correlate authorization and outcome without treating intent as success.
+        audit_details = {
+            "change_id": str(uuid4()),
+            "onboarding_id": onboarding_id,
+            "task_category": task.category,
+            "task_description": task.description,
+            "previous_completed": task.completed,
+            "requested_completed": new_state,
+        }
         if not _record_required_audit_event(
             "task_progress_change_authorized",
             shore_email=record.get("shore_email", ""),
-            details={
-                "onboarding_id": onboarding_id,
-                "task_category": task.category,
-                "task_description": task.description,
-                "previous_completed": task.completed,
-                "requested_completed": new_state,
-            },
+            details=audit_details,
         ):
             return
         try:
             set_task_completed(onboarding_id, task, new_state)
         except (OSError, ValueError, TypeError) as exc:
+            _record_required_audit_event(
+                "task_progress_change_failed",
+                shore_email=record.get("shore_email", ""),
+                details={**audit_details, "error_type": type(exc).__name__},
+            )
             print(f"Unable to save task progress ({type(exc).__name__}).")
-            print("The authorization was audited, but the change was not saved.")
+            print("The authorization was audited. Verify stored progress before retrying.")
             return
         task.completed = new_state
+        if not _record_required_audit_event(
+            "task_progress_changed",
+            shore_email=record.get("shore_email", ""),
+            details=audit_details,
+        ):
+            print("WARNING: Progress was saved, but the outcome audit could not be recorded.")
+            print("The text checklist was not regenerated. Review local records before retrying.")
+            return
         print(f"Task marked {label}.")
         try:
             path = create_checklist(
-                employee, tasks, shore_email=record.get("shore_email", "")
+                employee,
+                tasks,
+                shore_email=record.get("shore_email", ""),
+                onboarding_id=onboarding_id,
             )
         except (OSError, ValueError) as exc:
             print(f"WARNING: Text checklist could not be updated ({type(exc).__name__}).")
@@ -1179,6 +1279,14 @@ def review_group_recommendations() -> None:
         print("No approvals were recorded and no group memberships were changed.")
         return
 
+    if sum(
+        (record.get("onboarding_id") or "").strip() == onboarding_id
+        for record in records
+    ) != 1:
+        print("This onboarding ID is ambiguous. Verify history before reviewing groups.")
+        print("No approvals were recorded and no group memberships were changed.")
+        return
+
     try:
         existing_review = restore_group_approval_review(onboarding_id=onboarding_id)
     except GroupApprovalError as exc:
@@ -1251,10 +1359,9 @@ def review_group_recommendations() -> None:
             return
 
         # Never disclose decisions from a review linked to another employee.
-        # Older review objects may lack an email; preserve legacy display behavior.
         review_email = getattr(existing_review, "employee_email", None)
         selected_email = selected_record.get("shore_email", "")
-        if review_email is not None and (
+        if (
             not isinstance(review_email, str)
             or not isinstance(selected_email, str)
             or not review_email.strip()

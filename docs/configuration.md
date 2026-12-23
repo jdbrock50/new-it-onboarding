@@ -6,12 +6,12 @@ Start with the [Installation Guide](installation.md) and [application overview](
 
 ## 1. Configuration model
 
-The current implementation uses Python module constants and local file paths. It does not provide a configuration wizard, a tenant selection interface, or a centralized configuration database.
+The current implementation uses Python module constants, a local file path and an explicitly supplied delegated subject in the process environment. It does not provide a configuration wizard, a tenant selection interface, or a centralized configuration database.
 
 | Configuration area | Source |
 | --- | --- |
 | General domain and onboarding defaults | `src/config.py` |
-| Directory API service account, subject, scopes, and key path | `src/google_workspace.py` |
+| Directory API credential path, validation, scopes and delegated-subject setting | `src/google_workspace.py`; `SHORE_GOOGLE_DELEGATED_ADMIN` process environment variable |
 | Group domain, catalog, policy classification, and known parent relationships | `src/group_catalog.py` |
 | Employee-to-group recommendation rules | `src/group_recommendations.py` |
 | Console device and status selections | `src/console.py` |
@@ -20,7 +20,7 @@ The current implementation uses Python module constants and local file paths. It
 | Application logging | `src/main.py` |
 | Dependency and testing configuration | `requirements.txt`, `requirements-dev.txt`, `pyproject.toml` |
 
-An `.env.example` template is present. The directory integration currently reads its domain, delegated account, and credentials path from Python constants, not from the template. Do not assume that adding environment variables overrides those constants.
+An `.env.example` template is present. The directory integration uses the shared domain from `src/config.py`, a fixed project-relative credentials path, and the required `SHORE_GOOGLE_DELEGATED_ADMIN` process environment variable for the delegated subject. The template is not loaded automatically. Environment variables do not override the domain, credential path, token endpoint or scopes.
 
 The values specific to a live organization, delegated-account identity, group catalog contents, and network details are intentionally not reproduced here. Review the authorized local configuration through your organization's change-management process.
 
@@ -32,10 +32,10 @@ Review these identifiers before performing live directory lookups:
 | --- | --- | --- |
 | `src/config.py` | `GOOGLE_DOMAIN` | Domain used by employee identity generation, console output, and history-related logic. |
 | `src/google_workspace.py` | `GOOGLE_DOMAIN` | Domain passed to the Directory API list requests and used to filter returned addresses. |
-| `src/google_workspace.py` | `DELEGATED_ADMIN` | Workspace account whose authorized permissions are used for delegated calls. |
+| Process environment | `SHORE_GOOGLE_DELEGATED_ADMIN` | Explicitly approved Workspace mailbox for delegated calls; no hardcoded fallback. |
 | `src/group_catalog.py` | `DOMAIN` | Domain appended to group identifiers in the local policy catalog. |
 
-The repeated domain settings must agree. Changing only one module can cause generated email addresses, local group identifiers, and directory lookups to refer to different domains.
+The directory adapter and group catalog import the domain from `src/config.py`. Changing that domain still requires authorized review of the organization-specific group catalog, assignment policies, and local data; this is not a multi-tenant configuration mechanism.
 
 The username convention, implemented in `src/username.py`, normalizes names to ASCII alphanumeric characters and lower case, then tries:
 
@@ -45,7 +45,7 @@ The username convention, implemented in `src/username.py`, normalizes names to A
 
 For example, the fictional employee Avery Morgan Lee might receive `alee`, `amlee`, or `alee1` depending on existing reservations. This is only an illustration of naming; it is not a real employee record.
 
-The application's collision checks combine local history reservations and directory addresses found during the lookup. They are not a transactional reservation in Google Workspace and cannot guarantee future availability.
+The application's collision checks combine local history reservations, directory addresses found during the lookup, and the reserved usernames `abuse` and `postmaster`. Generated primary username candidates are limited to 64 ASCII alphanumeric characters. When necessary, the normalized name portion is shortened to retain the full numeric suffix. Review the [Google Workspace name guidelines](https://knowledge.workspace.google.com/admin/users/name-guidelines-for-users-and-groups). The checks are not a transactional reservation in Google Workspace and cannot guarantee future availability. The application does not provide an alternate manual username entry workflow for names that cannot be represented by its existing normalization convention.
 
 ## 3. Google Workspace read-only authentication
 
@@ -107,7 +107,13 @@ https://www.googleapis.com/auth/admin.directory.user.readonly,https://www.google
 ```
 
 5. Review the requested scopes and authorize according to internal approval procedures.
-6. Configure the application's delegated subject to an approved Workspace account with the minimum directory-reading privileges needed for both list requests.
+6. Configure the application's delegated subject to an approved Workspace account with the minimum directory-reading privileges needed for both list requests. In the same PowerShell session used to run the application, enter the approved mailbox:
+
+```powershell
+$env:SHORE_GOOGLE_DELEGATED_ADMIN = Read-Host "Authorized Workspace delegated account"
+```
+
+The process setting is required for real credential initialization and is read at lookup time. It must be a conventional mailbox in the configured Workspace domain; outer spaces and case are normalized. This replaces the former hardcoded delegated user. Do not enter a password, token or JSON key. Repeat the setting in new sessions unless an approved local deployment mechanism supplies it. Missing or invalid settings fail validation rather than selecting a default administrator.
 
 Google documents that delegation changes can take up to 24 hours to propagate in some cases. If authorization has not taken effect, investigate the configuration and allow for propagation rather than granting additional scopes to work around an error.
 
@@ -122,6 +128,10 @@ credentials/shore-service-account.json
 ```
 
 The effective path is anchored to the project root in `src/google_workspace.py` using `PROJECT_ROOT` and `CREDENTIALS_FILE`.
+
+The application accepts a regular, singly linked UTF-8 service-account JSON key up to 64 KiB. Detected symbolic links, reparse points and multiply hard-linked files are refused, including a detected linked immediate credential directory. Duplicate object keys, malformed JSON, non-service-account credential types, missing required fields, unsupported key formats, alternate token endpoints and alternate API universes are refused. The allowed token endpoint is `https://oauth2.googleapis.com/token` and the supported universe is `googleapis.com` (the default when omitted). Selected validated fields are passed to the Google authentication library from the same snapshot. Key parsing and signing remain the SDK's responsibility. If a previously issued key does not meet this policy, have the authorized administrator review it; do not edit its token endpoint or bypass the checks.
+
+Local validation does not prove key provenance, revocation status, delegated privileges or domain-wide authorization. The installation and credential directory must be under authorized operator control; these checks do not validate filesystem ACLs or defend against concurrent path substitution.
 
 Do not put private key text into source files, environment templates, tickets, screenshots, logs, or chat messages. Restrict access to the credential directory and obtain the key through an approved secret-delivery procedure. Review authorized keys and rotate or revoke them through the organization's security process. Never weaken organizational key-creation restrictions to satisfy the current application's requirements.
 
@@ -142,13 +152,19 @@ The application key should not appear as a tracked file. If a key is found in so
 
 ## 4. Validate directory configuration
 
-After authorized configuration, activate the project's virtual environment and run:
+After authorized configuration, activate the project's virtual environment and run the offline credential check:
+
+```powershell
+python -m src.google_workspace --validate-config
+```
+
+A successful result validates local configuration and SDK key parsing without building a Directory API service or contacting Google. It does not prove live authorization. Only when authorized, run the separate live read-only diagnostic:
 
 ```powershell
 python -m src.google_workspace
 ```
 
-A successful run reports that the connection verified, the read-only access mode, configured domain and delegated account, counts of reserved user and group addresses, and the combined number of unique reserved addresses. It does not print individual addresses collected from the directory. Do not publish diagnostic output containing live identity or environment metadata.
+A successful live run reports the read-only access mode, configured domain, counts of reserved user and group addresses, and the combined number of unique reserved addresses. Neither diagnostic displays the delegated account, service-account identity, key contents, access tokens or raw credential/API error messages. Do not publish diagnostic output containing environment metadata.
 
 Internally, the directory module:
 
@@ -156,9 +172,9 @@ Internally, the directory module:
 - Lists users and groups in the configured domain, following all returned pages.
 - Requests primary addresses and editable or non-editable aliases.
 - Normalizes those addresses and retains only local parts belonging to the configured domain.
-- Propagates lookup failures rather than treating an incomplete page sequence as a verified directory.
+- Propagates lookup failures, malformed response structures, invalid pagination tokens and repeated page tokens rather than treating an incomplete page sequence as a verified directory.
 
-The diagnostic handles certain file, configuration, and HTTP errors with an unsuccessful exit code. Other exceptions, including authentication or transport errors not explicitly handled by the current code, may surface as an exception. Treat any unsuccessful run as unverified.
+The diagnostic handles expected file, configuration, authentication, transport and HTTP errors with an unsuccessful exit code and sanitized feedback. Unexpected programming or library errors can still surface. Do not enable sensitive SDK debug logging; treat any unsuccessful run as unverified.
 
 ### Incomplete verification during onboarding
 
@@ -256,7 +272,8 @@ Tests use isolated fixtures and mocked external access for normal automated vali
 - [ ] Domain settings are consistent across identity, directory, and group modules.
 - [ ] Dedicated integration identity and credential mechanism are approved.
 - [ ] The Admin SDK API is enabled and delegation includes only the required scopes.
-- [ ] The delegated subject has appropriate directory-reading access.
+- [ ] The delegated subject is explicitly supplied through the process environment and has appropriate directory-reading access.
+- [ ] The offline configuration diagnostic passes before any separately authorized live test.
 - [ ] The credential file is readable by the authorized operator and excluded from Git.
 - [ ] Directory diagnostics verify both users and groups successfully.
 - [ ] Device mappings, checklist requirements, and group policy catalog are reviewed.

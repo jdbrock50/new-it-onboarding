@@ -5,7 +5,9 @@ from datetime import date
 
 import pytest
 
-from src.employee import Employee
+from src import audit, history, task_progress
+from src.employee import Employee, employee_from_history
+from src.onboarding import generate_onboarding_tasks
 from src.history import (
     get_existing_usernames,
     get_pending_onboardings,
@@ -14,6 +16,31 @@ from src.history import (
     save_onboarding_record,
     update_onboarding_status,
 )
+
+
+@pytest.fixture(autouse=True)
+def isolate_status_storage(tmp_path, monkeypatch):
+    """Keep history, authorization audits, and task progress in temporary files."""
+    monkeypatch.setattr(history, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(audit, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(audit, "AUDIT_FILE", tmp_path / "audit.jsonl")
+    monkeypatch.setattr(task_progress, "PROGRESS_FILE", tmp_path / "progress.json")
+
+
+def change_status(number, status):
+    return update_onboarding_status(
+        load_onboarding_history()[number - 1], status,
+        administrator_name="Test Admin", change_reason="Fictional work",
+    )
+
+
+def complete_required_tasks(number):
+    record = load_onboarding_history()[number - 1]
+    for task in generate_onboarding_tasks(
+        employee_from_history(record), shore_email=record["shore_email"]
+    ):
+        if task.required:
+            task_progress.set_task_completed(record["onboarding_id"], task, True)
 
 
 def create_test_employee(
@@ -276,15 +303,10 @@ def test_get_pending_onboardings(
     save_onboarding_record(progress_employee)
     save_onboarding_record(completed_employee)
 
-    update_onboarding_status(
-        2,
-        "In Progress",
-    )
-
-    update_onboarding_status(
-        3,
-        "Completed",
-    )
+    change_status(2, "In Progress")
+    change_status(3, "In Progress")
+    complete_required_tasks(3)
+    change_status(3, "Completed")
 
     records = get_pending_onboardings()
 
@@ -358,10 +380,7 @@ def test_cancelled_employee_not_upcoming(
 
     save_onboarding_record(employee)
 
-    update_onboarding_status(
-        1,
-        "Cancelled",
-    )
+    change_status(1, "Cancelled")
 
     records = get_upcoming_hires(
         today=date(2026, 9, 28),
@@ -387,10 +406,9 @@ def test_update_onboarding_status(
 
     save_onboarding_record(employee)
 
-    updated = update_onboarding_status(
-        1,
-        "Completed",
-    )
+    change_status(1, "In Progress")
+    complete_required_tasks(1)
+    updated = change_status(1, "Completed")
 
     assert updated["status"] == "Completed"
     assert updated["updated_at"]
@@ -421,17 +439,14 @@ def test_invalid_status_is_rejected(
         ValueError,
         match="Invalid onboarding status",
     ):
-        update_onboarding_status(
-            1,
-            "Bananas",
-        )
+        change_status(1, "Bananas")
 
 
-def test_invalid_record_number_is_rejected(
+def test_missing_selected_identity_is_rejected(
     tmp_path,
     monkeypatch,
 ):
-    """Test that an invalid record number is rejected."""
+    """Reject a selected identity which no longer exists."""
 
     history_file = tmp_path / "onboarding_history.csv"
 
@@ -444,11 +459,13 @@ def test_invalid_record_number_is_rejected(
 
     save_onboarding_record(employee)
 
-    with pytest.raises(
-        IndexError,
-        match="Invalid onboarding record number",
-    ):
+    original = load_onboarding_history()[0]
+    with pytest.raises(ValueError, match="missing, ambiguous, or changed"):
         update_onboarding_status(
-            99,
-            "Completed",
+            {**original, "onboarding_id": "missing"},
+            "In Progress",
+            administrator_name="Test Admin",
+            change_reason="Fictional work",
         )
+    assert load_onboarding_history() == [original]
+    assert audit.load_audit_events() == []

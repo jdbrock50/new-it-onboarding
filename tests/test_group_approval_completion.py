@@ -11,7 +11,7 @@ from src.group_approval import (
     GroupDecision,
     GroupReviewStatus,
     complete_group_approval_review,
-    create_group_approval_review,
+    start_group_approval_review,
     record_group_decision,
 )
 from src.group_catalog import GroupPolicy
@@ -51,10 +51,11 @@ def make_review():
         ),
     )
 
-    return create_group_approval_review(
+    return start_group_approval_review(
         onboarding_id="TEST-ONBOARDING-001",
         employee_email="alex.morgan@example.org",
         recommendations=recommendations,
+        administrator_name="Jane Administrator",
     )
 
 
@@ -87,7 +88,7 @@ def test_completed_review_records_audit_event():
     assert review.status is GroupReviewStatus.COMPLETED
 
     events = audit.load_audit_events()
-    assert len(events) == 3
+    assert len(events) == 4
 
     completion = events[-1]
     assert completion["event_type"] == "group_review_completed"
@@ -117,7 +118,7 @@ def test_not_reviewed_group_blocks_completion():
         )
 
     assert review.status is GroupReviewStatus.IN_PROGRESS
-    assert audit.load_audit_events() == []
+    assert [event["event_type"] for event in audit.load_audit_events()] == ["group_review_created"]
 
 
 def test_deferred_group_blocks_completion():
@@ -146,7 +147,7 @@ def test_deferred_group_blocks_completion():
         )
 
     assert review.status is GroupReviewStatus.IN_PROGRESS
-    assert len(audit.load_audit_events()) == 2
+    assert len(audit.load_audit_events()) == 3
 
 
 def test_completion_requires_administrator_name():
@@ -163,7 +164,7 @@ def test_completion_requires_administrator_name():
         )
 
     assert review.status is GroupReviewStatus.IN_PROGRESS
-    assert len(audit.load_audit_events()) == 2
+    assert len(audit.load_audit_events()) == 3
 
 
 def test_completed_review_cannot_be_completed_again():
@@ -185,7 +186,7 @@ def test_completed_review_cannot_be_completed_again():
         )
 
     assert review.status is GroupReviewStatus.COMPLETED
-    assert len(audit.load_audit_events()) == 3
+    assert len(audit.load_audit_events()) == 4
 
 
 def test_audit_failure_preserves_review_status():
@@ -205,4 +206,4 @@ def test_audit_failure_preserves_review_status():
         )
 
     assert review.status is GroupReviewStatus.IN_PROGRESS
-    assert len(audit.load_audit_events()) == 2
+    assert len(audit.load_audit_events()) == 3

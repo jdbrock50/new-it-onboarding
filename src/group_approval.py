@@ -12,7 +12,8 @@ from enum import StrEnum
 
 from src.audit import load_audit_events, record_audit_event
 from src.group_catalog import GroupPolicy
-from src.group_recommendations import GroupRecommendationResult
+from src.group_recommendations import GroupRecommendation, GroupRecommendationResult
+from src.input_validation import clean_text, validate_email
 
 
 class GroupDecision(StrEnum):
@@ -46,6 +47,9 @@ class GroupApprovalReview:
     employee_email: str
     groups: dict[str, GroupApproval] = field(default_factory=dict)
     status: GroupReviewStatus = GroupReviewStatus.IN_PROGRESS
+    # Derived from persisted events, not a second source of truth.
+    revision: int = field(default=0, repr=False)
+    reopen_count: int = field(default=0, repr=False)
 
     @property
     def unresolved_groups(self) -> tuple[GroupApproval, ...]:
@@ -63,41 +67,74 @@ class GroupApprovalReview:
         return bool(self.groups) and not self.unresolved_groups
 
 
+GROUP_EVENT_TYPES = frozenset({
+    "group_review_created",
+    "group_decision_recorded",
+    "group_decision_changed",
+    "group_review_completed",
+    "group_review_reopened",
+})
+
+
+def _validated_text(value: object, message: str, *, optional: bool = False) -> str:
+    """Validate bounded, single-line attribution and audit text."""
+    try:
+        return clean_text(value, allow_empty=optional, max_length=1024)
+    except ValueError as exc:
+        raise GroupApprovalError(message) from exc
+
+
+def _validated_email(value: object, message: str) -> str:
+    """Normalize conventional mailbox identifiers without a directory lookup."""
+    try:
+        return validate_email(value).casefold()
+    except ValueError as exc:
+        raise GroupApprovalError(message) from exc
+
+
+def _validate_count(value: object, expected: int, message: str) -> None:
+    # bool and float can compare equal to ints; they are not audit counts.
+    if type(value) is not int or value != expected:
+        raise GroupApprovalError(message)
+
+
+def _require_current_review(review: GroupApprovalReview) -> None:
+    """Reject drafts, modified objects, and stale snapshots before appending."""
+    current = restore_group_approval_review(onboarding_id=review.onboarding_id)
+    if current != review:
+        raise GroupApprovalError("Group review has changed. Restore it again before saving.")
+
+
 def create_group_approval_review(
     *,
     onboarding_id: str,
     employee_email: str,
     recommendations: GroupRecommendationResult,
 ) -> GroupApprovalReview:
-    """Create an in-memory review of actionable recommendations."""
-    if not onboarding_id.strip():
-        raise GroupApprovalError("Onboarding ID is required.")
-
-    if not employee_email.strip():
-        raise GroupApprovalError("Employee email is required.")
+    """Build a non-persisted draft; use start_group_approval_review to save it."""
+    onboarding_id = _validated_text(onboarding_id, "Onboarding ID is required and must be valid.")
+    employee_email = _validated_email(employee_email, "Employee email is required and must be valid.")
 
     groups: dict[str, GroupApproval] = {}
+    if not isinstance(recommendations, GroupRecommendationResult) or not isinstance(recommendations.recommendations, tuple):
+        raise GroupApprovalError("Invalid group recommendation result.")
 
     for recommendation in recommendations.recommendations:
+        if not isinstance(recommendation, GroupRecommendation) or type(recommendation.inherited) is not bool:
+            raise GroupApprovalError("Invalid group recommendation entry.")
+        if not isinstance(recommendation.policy, GroupPolicy):
+            raise GroupApprovalError("Unsupported group policy: invalid actionable policy.")
         if recommendation.inherited or recommendation.policy in {
             GroupPolicy.INHERITED,
             GroupPolicy.EXCLUDED,
         }:
             continue
 
-        if recommendation.policy not in {
-            GroupPolicy.AUTOMATIC,
-            GroupPolicy.IT_APPROVAL,
-            GroupPolicy.MANUAL_REVIEW,
-        }:
-            raise GroupApprovalError(
-                f"Unsupported group policy: {recommendation.policy}"
-            )
-
-        email = recommendation.email.strip().casefold()
-
-        if not email:
-            raise GroupApprovalError("Group email cannot be empty.")
+        email = _validated_email(
+            recommendation.email, "Group email cannot be empty or invalid."
+        )
+        name = _validated_text(recommendation.name, "Invalid recommended group name.")
+        reason = _validated_text(recommendation.reason, "Invalid recommended group reason.")
 
         if email in groups:
             raise GroupApprovalError(
@@ -106,14 +143,14 @@ def create_group_approval_review(
 
         groups[email] = GroupApproval(
             group_email=email,
-            group_name=recommendation.name,
+            group_name=name,
             policy=recommendation.policy,
-            reason=recommendation.reason,
+            reason=reason,
         )
 
     return GroupApprovalReview(
-        onboarding_id=onboarding_id.strip(),
-        employee_email=employee_email.strip().casefold(),
+        onboarding_id=onboarding_id,
+        employee_email=employee_email,
         groups=groups,
     )
 
@@ -126,8 +163,7 @@ def start_group_approval_review(
     administrator_name: str,
 ) -> GroupApprovalReview:
     """Start a new audited review, rejecting existing onboarding IDs."""
-    if not administrator_name.strip():
-        raise GroupApprovalError("Administrator name is required.")
+    administrator_name = _validated_text(administrator_name, "Administrator name is required and must be valid.")
 
     review = create_group_approval_review(
         onboarding_id=onboarding_id,
@@ -135,25 +171,11 @@ def start_group_approval_review(
         recommendations=recommendations,
     )
 
-    for event in load_audit_events():
-        if not isinstance(event, dict):
-            raise GroupApprovalError("Invalid audit event structure.")
-
-        if event.get("event_type") != "group_review_created":
-            continue
-
-        details = event.get("details")
-
-        if not isinstance(details, dict):
-            raise GroupApprovalError(
-                "Invalid group review creation audit event."
-            )
-
-        if details.get("onboarding_id") == review.onboarding_id:
-            raise GroupApprovalError(
-                "A group approval review already exists "
-                f"for onboarding ID: {review.onboarding_id}"
-            )
+    reviews = validate_group_review_history(load_audit_events())
+    if review.onboarding_id in reviews:
+        raise GroupApprovalError(
+            f"A group approval review already exists for onboarding ID: {review.onboarding_id}"
+        )
 
     groups = [
         {
@@ -171,13 +193,14 @@ def start_group_approval_review(
         employee_email=review.employee_email,
         details={
             "onboarding_id": review.onboarding_id,
-            "administrator_name": administrator_name.strip(),
+            "administrator_name": administrator_name,
             "new_status": review.status.value,
             "total_groups": len(groups),
             "groups": groups,
         },
     )
 
+    review.revision = 1
     return review
 
 
@@ -189,10 +212,11 @@ def _restore_creation_event(
     details = event["details"]
     employee_email = event.get("employee_email")
 
-    if not isinstance(employee_email, str) or not employee_email.strip():
-        raise GroupApprovalError(
-            "Invalid employee email in group review audit event."
-        )
+    normalized_email = _validated_email(
+        employee_email, "Invalid employee email in group review audit event."
+    )
+    if employee_email != normalized_email:
+        raise GroupApprovalError("Employee email is not normalized in group review audit event.")
 
     if details.get("new_status") != GroupReviewStatus.IN_PROGRESS.value:
         raise GroupApprovalError("Invalid initial group review status.")
@@ -204,10 +228,10 @@ def _restore_creation_event(
             "Invalid group list in group review audit event."
         )
 
-    if details.get("total_groups") != len(saved_groups):
-        raise GroupApprovalError(
-            "Group count does not match the creation audit event."
-        )
+    _validate_count(
+        details.get("total_groups"), len(saved_groups),
+        "Group count does not match the creation audit event.",
+    )
 
     groups: dict[str, GroupApproval] = {}
 
@@ -223,20 +247,11 @@ def _restore_creation_event(
         reason = saved_group.get("reason")
         decision = saved_group.get("decision")
 
-        if not isinstance(group_email, str) or not group_email.strip():
-            raise GroupApprovalError(
-                "Invalid group email in creation audit event."
-            )
-
-        if not isinstance(group_name, str):
-            raise GroupApprovalError(
-                "Invalid group name in creation audit event."
-            )
-
-        if not isinstance(reason, str):
-            raise GroupApprovalError(
-                "Invalid group reason in creation audit event."
-            )
+        normalized_email = _validated_email(
+            group_email, "Invalid group email in creation audit event."
+        )
+        _validated_text(group_name, "Invalid group name in creation audit event.")
+        _validated_text(reason, "Invalid group reason in creation audit event.")
 
         try:
             policy = GroupPolicy(group_policy)
@@ -259,8 +274,6 @@ def _restore_creation_event(
             raise GroupApprovalError(
                 "Creation audit event contains a non-initial decision."
             )
-
-        normalized_email = group_email.strip().casefold()
 
         if normalized_email != group_email:
             raise GroupApprovalError(
@@ -286,6 +299,7 @@ def _restore_creation_event(
         employee_email=employee_email,
         groups=groups,
         status=GroupReviewStatus.IN_PROGRESS,
+        revision=1,
     )
 
 
@@ -314,6 +328,12 @@ def _replay_decision_event(
         raise GroupApprovalError(
             f"Unknown group in decision audit event: {group_email}"
         )
+
+    if (
+        details.get("group_name") != group.group_name
+        or details.get("group_policy") != group.policy.value
+    ):
+        raise GroupApprovalError("Group metadata does not match the creation snapshot.")
 
     try:
         previous_decision = GroupDecision(
@@ -348,18 +368,15 @@ def _replay_decision_event(
                 "Initial decision event has an invalid previous state."
             )
 
-    elif event_type == "group_decision_changed":
+    else:  # Only the two decision event types reach this function.
         if previous_decision is GroupDecision.NOT_REVIEWED:
             raise GroupApprovalError(
                 "Changed decision event has no previous decision."
             )
 
-        change_reason = details.get("change_reason")
-
-        if not isinstance(change_reason, str) or not change_reason.strip():
-            raise GroupApprovalError(
-                "Decision change audit event requires a reason."
-            )
+        _validated_text(
+            details.get("change_reason"), "Decision change audit event requires a reason."
+        )
 
     group.decision = new_decision
 
@@ -386,10 +403,10 @@ def _replay_completion_event(
             "Invalid completion status transition."
         )
 
-    if details.get("total_groups") != len(review.groups):
-        raise GroupApprovalError(
-            "Invalid group count in completion audit event."
-        )
+    _validate_count(
+        details.get("total_groups"), len(review.groups),
+        "Invalid group count in completion audit event.",
+    )
 
     if not review.can_complete:
         raise GroupApprovalError(
@@ -440,116 +457,92 @@ def _replay_reopening_event(
             "Invalid reopening status transition."
         )
 
-    if details.get("total_groups") != len(review.groups):
-        raise GroupApprovalError(
-            "Invalid group count in reopening audit event."
-        )
+    _validate_count(
+        details.get("total_groups"), len(review.groups),
+        "Invalid group count in reopening audit event.",
+    )
 
-    reopen_reason = details.get("reopen_reason")
-
-    if not isinstance(reopen_reason, str) or not reopen_reason.strip():
-        raise GroupApprovalError(
-            "Reopening audit event requires a reason."
-        )
+    _validated_text(details.get("reopen_reason"), "Reopening audit event requires a reason.")
 
     review.status = GroupReviewStatus.IN_PROGRESS
+    review.reopen_count += 1
+
+
+def validate_group_review_history(events: list[dict]) -> dict[str, GroupApprovalReview]:
+    """Validate and replay every group event in one supplied audit snapshot.
+
+    Unrelated audit event types are ignored. Orphaned group events, invalid
+    identifiers or attribution, and inconsistent transitions fail closed.
+    """
+    reviews: dict[str, GroupApprovalReview] = {}
+    # Group events in stored order while checking structure and stable identity.
+    streams: dict[str, list[dict]] = {}
+    for event in events:
+        if not isinstance(event, dict):
+            raise GroupApprovalError("Invalid audit event structure.")
+        event_type = event.get("event_type")
+        if not isinstance(event_type, str):
+            raise GroupApprovalError("Invalid audit event type.")
+        if event_type not in GROUP_EVENT_TYPES:
+            if event_type.startswith(("group_review_", "group_decision_")):
+                raise GroupApprovalError("Unsupported group review audit event type.")
+            continue
+        details = event.get("details")
+        if not isinstance(details, dict):
+            if event_type == "group_review_created":
+                raise GroupApprovalError("Invalid group review creation audit event.")
+            raise GroupApprovalError("Invalid group review audit event details.")
+        identifier = details.get("onboarding_id")
+        normalized = _validated_text(identifier, "Invalid onboarding ID in group review audit event.")
+        if identifier != normalized:
+            raise GroupApprovalError("Invalid onboarding ID in group review audit event.")
+        streams.setdefault(identifier, []).append(event)
+
+    for identifier, stream in streams.items():
+        creations = [event for event in stream if event["event_type"] == "group_review_created"]
+        if not creations:
+            raise GroupApprovalError("Group review events exist without a review creation event.")
+        if len(creations) != 1:
+            raise GroupApprovalError(f"Duplicate group review creation events for: {identifier}")
+        if stream[0] is not creations[0]:
+            raise GroupApprovalError("Group review events occurred before creation.")
+
+        review = _restore_creation_event(creations[0], identifier)
+        # The old writer included administrator_name on all five event types.
+        for event in stream:
+            details = event["details"]
+            _validated_text(details.get("administrator_name"), "Invalid administrator name in group review audit event.")
+            _validated_text(details.get("notes", ""), "Invalid notes in group review audit event.", optional=True)
+            if event is creations[0]:
+                continue
+            if event.get("employee_email") != review.employee_email:
+                raise GroupApprovalError("Employee email mismatch in group review audit event.")
+            event_type = event["event_type"]
+            if event_type in {"group_decision_recorded", "group_decision_changed"}:
+                _replay_decision_event(review, event)
+                _validated_text(details.get("change_reason", ""), "Invalid decision change reason in audit event.", optional=True)
+            elif event_type == "group_review_completed":
+                _replay_completion_event(review, event)
+            else:
+                _replay_reopening_event(review, event)
+            review.revision += 1
+        reviews[identifier] = review
+
+    return reviews
 
 
 def restore_group_approval_review(
     *,
     onboarding_id: str,
 ) -> GroupApprovalReview:
-    """Restore a review by replaying its audit events in stored order.
-
-    Replays decisions, completion, reopening, and subsequent changes.
-    Invalid lifecycle transitions are rejected.
-    """
-    if not onboarding_id.strip():
-        raise GroupApprovalError("Onboarding ID is required.")
-
-    requested_id = onboarding_id.strip()
-    relevant_events = []
-    creation_events = []
-
-    event_types = {
-        "group_review_created",
-        "group_decision_recorded",
-        "group_decision_changed",
-        "group_review_completed",
-        "group_review_reopened",
-    }
-
-    for event in load_audit_events():
-        if not isinstance(event, dict):
-            raise GroupApprovalError("Invalid audit event structure.")
-
-        event_type = event.get("event_type")
-
-        if event_type not in event_types:
-            continue
-
-        details = event.get("details")
-
-        if not isinstance(details, dict):
-            if event_type == "group_review_created":
-                raise GroupApprovalError(
-                    "Invalid group review creation audit event."
-                )
-            raise GroupApprovalError(
-                "Invalid group review audit event details."
-            )
-
-        if details.get("onboarding_id") != requested_id:
-            continue
-
-        relevant_events.append(event)
-
-        if event_type == "group_review_created":
-            creation_events.append(event)
-
-    if not creation_events:
+    """Restore a review only from a validated audit snapshot."""
+    requested_id = _validated_text(onboarding_id, "Onboarding ID is required and must be valid.")
+    reviews = validate_group_review_history(load_audit_events())
+    if requested_id not in reviews:
         raise GroupApprovalError(
-            "No group approval review exists for onboarding ID: "
-            f"{requested_id}"
+            f"No group approval review exists for onboarding ID: {requested_id}"
         )
-
-    if len(creation_events) != 1:
-        raise GroupApprovalError(
-            "Duplicate group review creation events for: "
-            f"{requested_id}"
-        )
-
-    if relevant_events[0] is not creation_events[0]:
-        raise GroupApprovalError(
-            "Group review events occurred before creation."
-        )
-
-    review = _restore_creation_event(
-        creation_events[0],
-        requested_id,
-    )
-
-    for event in relevant_events[1:]:
-        if event.get("employee_email") != review.employee_email:
-            raise GroupApprovalError(
-                "Employee email mismatch in group review audit event."
-            )
-
-        event_type = event["event_type"]
-
-        if event_type in {
-            "group_decision_recorded",
-            "group_decision_changed",
-        }:
-            _replay_decision_event(review, event)
-
-        elif event_type == "group_review_completed":
-            _replay_completion_event(review, event)
-
-        elif event_type == "group_review_reopened":
-            _replay_reopening_event(review, event)
-
-    return review
+    return reviews[requested_id]
 
 
 def record_group_decision(
@@ -567,7 +560,7 @@ def record_group_decision(
             "Completed reviews must be reopened before changes."
         )
 
-    email = group_email.strip().casefold()
+    email = _validated_email(group_email, "Invalid group email.")
     group = review.groups.get(email)
 
     if group is None:
@@ -575,12 +568,11 @@ def record_group_decision(
             f"Group is not eligible for approval: {email}"
         )
 
-    if not administrator_name.strip():
-        raise GroupApprovalError("Administrator name is required.")
+    administrator_name = _validated_text(administrator_name, "Administrator name is required and must be valid.")
 
     try:
         new_decision = GroupDecision(decision)
-    except ValueError as exc:
+    except (ValueError, TypeError) as exc:
         raise GroupApprovalError("Invalid group decision.") from exc
 
     if new_decision is GroupDecision.NOT_REVIEWED:
@@ -597,10 +589,12 @@ def record_group_decision(
 
     is_change = previous_decision is not GroupDecision.NOT_REVIEWED
 
-    if is_change and not change_reason.strip():
-        raise GroupApprovalError(
-            "A reason is required when changing a previous decision."
-        )
+    change_reason = _validated_text(
+        change_reason, "A reason is required when changing a previous decision; use valid single-line text.",
+        optional=not is_change,
+    )
+    notes = _validated_text(notes, "Invalid group decision notes.", optional=True)
+    _require_current_review(review)
 
     event_type = (
         "group_decision_changed"
@@ -618,13 +612,14 @@ def record_group_decision(
             "group_policy": group.policy.value,
             "previous_decision": previous_decision.value,
             "new_decision": new_decision.value,
-            "administrator_name": administrator_name.strip(),
-            "notes": notes.strip(),
-            "change_reason": change_reason.strip(),
+            "administrator_name": administrator_name,
+            "notes": notes,
+            "change_reason": change_reason,
         },
     )
 
     group.decision = new_decision
+    review.revision += 1
 
 
 def complete_group_approval_review(
@@ -639,13 +634,15 @@ def complete_group_approval_review(
             "This group approval review is already completed."
         )
 
-    if not administrator_name.strip():
-        raise GroupApprovalError("Administrator name is required.")
+    administrator_name = _validated_text(administrator_name, "Administrator name is required and must be valid.")
 
     if not review.can_complete:
         raise GroupApprovalError(
             "Every group must be approved or rejected before completion."
         )
+
+    notes = _validated_text(notes, "Invalid group review notes.", optional=True)
+    _require_current_review(review)
 
     approved_groups = sorted(
         group.group_email
@@ -663,8 +660,8 @@ def complete_group_approval_review(
         employee_email=review.employee_email,
         details={
             "onboarding_id": review.onboarding_id,
-            "administrator_name": administrator_name.strip(),
-            "notes": notes.strip(),
+            "administrator_name": administrator_name,
+            "notes": notes,
             "previous_status": review.status.value,
             "new_status": GroupReviewStatus.COMPLETED.value,
             "total_groups": len(review.groups),
@@ -674,6 +671,7 @@ def complete_group_approval_review(
     )
 
     review.status = GroupReviewStatus.COMPLETED
+    review.revision += 1
 
 
 def reopen_group_approval_review(
@@ -689,22 +687,20 @@ def reopen_group_approval_review(
             "Only completed group approval reviews can be reopened."
         )
 
-    if not administrator_name.strip():
-        raise GroupApprovalError("Administrator name is required.")
+    administrator_name = _validated_text(administrator_name, "Administrator name is required and must be valid.")
 
-    if not reopen_reason.strip():
-        raise GroupApprovalError(
-            "A reason is required to reopen a completed review."
-        )
+    reopen_reason = _validated_text(reopen_reason, "A reason is required to reopen a completed review; use valid single-line text.")
+    notes = _validated_text(notes, "Invalid group review notes.", optional=True)
+    _require_current_review(review)
 
     record_audit_event(
         "group_review_reopened",
         employee_email=review.employee_email,
         details={
             "onboarding_id": review.onboarding_id,
-            "administrator_name": administrator_name.strip(),
-            "reopen_reason": reopen_reason.strip(),
-            "notes": notes.strip(),
+            "administrator_name": administrator_name,
+            "reopen_reason": reopen_reason,
+            "notes": notes,
             "previous_status": GroupReviewStatus.COMPLETED.value,
             "new_status": GroupReviewStatus.IN_PROGRESS.value,
             "total_groups": len(review.groups),
@@ -712,3 +708,5 @@ def reopen_group_approval_review(
     )
 
     review.status = GroupReviewStatus.IN_PROGRESS
+    review.revision += 1
+    review.reopen_count += 1

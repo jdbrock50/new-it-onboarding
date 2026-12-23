@@ -154,9 +154,16 @@ The current integration expects its credential file at:
 credentials/shore-service-account.json
 ```
 
-Organization-specific settings reside in `src/config.py`, `src/google_workspace.py`, and the group policy modules. A `.env.example` template exists, but copying it to `.env` is not by itself sufficient to configure the current Directory API integration.
+Organization-specific settings reside in `src/config.py`, `src/google_workspace.py`, and the group policy modules. The delegated account must now be supplied explicitly in the process environment. There is no hardcoded administrator fallback. A `.env.example` template exists, but copying it to `.env` does not load the delegated account automatically.
 
-After the authorized configuration is in place, run:
+After the authorized configuration is in place, enter the approved same-domain delegated mailbox, then validate the key and subject locally:
+
+```powershell
+$env:SHORE_GOOGLE_DELEGATED_ADMIN = Read-Host "Authorized Workspace delegated account"
+python -m src.google_workspace --validate-config
+```
+
+Do not enter a password, private key or token. This local validation does not contact Google or establish live authorization. In the same session, only when the live read-only test is authorized, run:
 
 ```powershell
 python -m src.google_workspace
@@ -176,7 +183,7 @@ Before updating a live installation:
 
 1. Exit the application and make sure no other operator is writing to its data files.
 2. Identify and record the current Git revision and Python version.
-3. Use the organization's approved backup procedure to preserve `data/`, `output/`, `reports/`, and any logs needed for operational or audit retention. Store backups outside the repository in an access-controlled location.
+3. Use the [Backup and Recovery Guide](backup-recovery.md) to snapshot and verify the three authoritative data files on approved encrypted storage outside the repository. Separately preserve checklists, reports and logs required for operational or audit retention through approved procedures.
 4. Preserve authorized local configuration and credentials through the approved secrets and recovery process. Do not copy credentials into ordinary backups or share them with a development environment.
 5. Verify the backup and review any release or migration instructions associated with the target revision.
 

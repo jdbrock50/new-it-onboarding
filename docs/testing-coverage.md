@@ -286,23 +286,75 @@ only the aggregate workflow result or an individual runner. Keep the gate
 enabled; investigate failures rather than reducing the threshold or omitting
 relevant source files.
 
-A separate security-hardening phase remains necessary. Source review during the
-testing work identified issues to investigate, including consistent normalized
-name validation, email syntax validation in the history lookup, and rejection
-of orphaned decision or completion events in approval reporting. Other planned
-hardening and deployment-readiness checks remain outside the scope of this
-coverage assessment.
+The production-readiness assessment identified security-hardening issues for
+subsequent work, including normalized name validation, email syntax validation
+and rejection of orphaned approval events. The later implementation checkpoint
+is recorded below and in the [Security Hardening Assessment](security-assessment.md);
+remaining operational approval and risk-review requirements are not resolved
+merely because the coverage gate passes.
 
 Update this document and preserve a new checkpoint after substantive production
 code changes. Do not treat the coverage threshold as a substitute for reviewing
 authorization, data integrity, error handling, deployment configuration, and
 operational recovery.
 
+## Security hardening checkpoint — December 23, 2026
+
+The implementation checkpoint `0693a71f2a6ba6481d8f9fcd4d97f59b8fc8c3b3`
+on `feature/security-hardening` was locally validated with the same 99%
+combined coverage gate and warnings-as-errors policy. Historical measurements
+above remain unchanged.
+
+| Metric | December 21 production readiness | Security hardening checkpoint |
+| --- | ---: | ---: |
+| Passing tests | 893 | 1,040 |
+| Skipped tests (local) | 2 | 9 |
+| Passing subtests (reported separately) | 225 | 540 |
+| Source files measured | 24 | 27 |
+| Executable statements | 2,494 | 3,119 |
+| Missed statements | 0 | 0 |
+| Statement coverage | 100.00% | 100.00% |
+| Branch opportunities | 764 | 916 |
+| Missed branches | 4 | 1 |
+| Branch coverage | 99.48% | 99.89% |
+| Combined coverage | 99.88% | 99.98% |
+
+The source set and denominator grew across the milestones; the figures are
+separate checkpoint measurements, not a same-denominator experiment. Local
+dependency and Ruff checks passed, and the final comprehensive regression
+finished in 11.18 seconds on Windows with Python 3.13.15.
+
+The hardening work introduced dedicated input validation, shared local
+storage safeguards and backup/recovery modules and strengthened the employee,
+console, history, audit, checklist, Google Workspace and approval workflows.
+The group approval and task progress modules no longer report uncovered
+branches. The sole surviving uncovered opportunity is the duplicate
+recommendation guard in `src/group_recommendations.py:80->exit` discussed
+above. Preserve the defensive guard and reassess it when rule mappings change.
+
+The nine local skips cover file/directory symbolic-link scenarios in the
+backup/recovery, checklist, local persistence, report inventory and Workspace
+credential test suites. These skips remain visible; do not treat local or
+future CI success as proof that every platform-specific test ran.
+
+After the regression, offline Workspace configuration validation and the
+fictional recovery exercise were reported successful. The latter used CLI
+creation, verification, isolated staging, byte-for-byte comparisons and an
+intentional tamper rejection. Live directory authorization and production
+recovery were not verified. See the [Security Hardening Assessment](security-assessment.md)
+for the security and operational boundaries.
+
+Preserve the checkpoint JSON and XML separately from the historical reports,
+for example under `output/coverage-security-0693a71/`. Do not stage generated
+coverage reports. CI and merge validation for the security branch are pending
+as of this assessment, and must be recorded after review.
+
 ## Related documentation
 
 - [Installation Guide](installation.md)
 - [Configuration Guide](configuration.md)
 - [Security and Privacy Guide](security.md)
+- [Security Hardening Assessment](security-assessment.md)
 - [Application Architecture](architecture.md)
 - [Troubleshooting Guide](troubleshooting.md)
 

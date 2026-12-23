@@ -1,11 +1,11 @@
-
-"""Append-only audit logging for employee onboarding."""
+"""Logically append-only audit logging for employee onboarding."""
 
 import json
-import os
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+from src.local_storage import atomic_write_bytes, regular_file_exists, strict_json_loads
 
 DATA_DIR = Path("data")
 AUDIT_FILE = DATA_DIR / "onboarding_audit.jsonl"
@@ -17,8 +17,25 @@ class AuditWriteError(RuntimeError):
 
 def current_timestamp() -> str:
     """Return the current UTC timestamp."""
-
     return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def _read_snapshot() -> bytes:
+    if not regular_file_exists(AUDIT_FILE):
+        return b""
+    return AUDIT_FILE.read_bytes()
+
+
+def _parse_snapshot(content: bytes) -> list[dict[str, Any]]:
+    events = []
+    # Split only at actual JSONL delimiters, not Unicode line separators.
+    for line in content.decode("utf-8").split("\n"):
+        if line.strip():
+            event = strict_json_loads(line)
+            if not isinstance(event, dict):
+                raise ValueError("Audit events must be JSON objects.")
+            events.append(event)
+    return events
 
 
 def record_audit_event(
@@ -27,57 +44,36 @@ def record_audit_event(
     employee_email: str,
     details: dict[str, Any] | None = None,
 ) -> Path:
-    """Append one structured onboarding audit event.
+    """Preserve the existing bytes and atomically add one structured event.
 
-    Raise AuditWriteError if the event cannot be written.
+    Reject an unreadable or ambiguous prior log instead of silently appending
+    to it. This is designed for one local operator, not concurrent writers.
     """
-
     event = {
         "timestamp": current_timestamp(),
         "event_type": event_type,
         "employee_email": employee_email,
-        "details": details or {},
+        "details": details if details is not None else {},
     }
 
     try:
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
-
-        with AUDIT_FILE.open(
-            "a",
-            encoding="utf-8",
-        ) as file:
-            file.write(
-                json.dumps(
-                    event,
-                    ensure_ascii=False,
-                    sort_keys=True,
-                )
-                + "\n"
-            )
-            file.flush()
-            os.fsync(file.fileno())
-
+        if not isinstance(event["details"], dict):
+            raise TypeError("Audit details must be a JSON object.")
+        encoded = (
+            json.dumps(event, ensure_ascii=False, sort_keys=True, allow_nan=False)
+            + "\n"
+        ).encode("utf-8")
+        # Validate the exact serialized data, including coerced JSON keys.
+        _parse_snapshot(encoded)
+        prior = _read_snapshot()
+        _parse_snapshot(prior)
+        separator = b"\n" if prior and not prior.endswith(b"\n") else b""
+        atomic_write_bytes(AUDIT_FILE, prior + separator + encoded)
     except (OSError, TypeError, ValueError) as exc:
-        raise AuditWriteError(
-            "Unable to save onboarding audit event."
-        ) from exc
-
+        raise AuditWriteError("Unable to save onboarding audit event.") from exc
     return AUDIT_FILE
 
 
 def load_audit_events() -> list[dict[str, Any]]:
-    """Read previously recorded onboarding audit events."""
-
-    if not AUDIT_FILE.exists():
-        return []
-
-    events = []
-
-    with AUDIT_FILE.open(
-        encoding="utf-8",
-    ) as file:
-        for line in file:
-            if line.strip():
-                events.append(json.loads(line))
-
-    return events
+    """Read a validated snapshot without creating or changing the audit file."""
+    return _parse_snapshot(_read_snapshot())

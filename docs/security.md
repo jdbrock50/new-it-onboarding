@@ -35,13 +35,19 @@ The Directory API scope definitions are broader than the individual fields the p
 
 Arrange authorization through the organization's Cloud and Workspace administrators. Use a dedicated integration account with only the needed delegation scopes and an appropriately limited delegated Workspace subject. Do not grant write scopes or unrelated service permissions to resolve an authorization failure.
 
-Domain-wide delegation authorizes a service account client for specified scopes across the domain. The delegated subject configured in this code is not the only subject a stolen key could potentially be used to impersonate. Read-only access reduces mutation risk, but an exposed key can still allow unauthorized disclosure of directory information.
+Domain-wide delegation authorizes a service account client for specified scopes across the domain. The same-domain delegated subject explicitly configured in the process environment is not the only subject a stolen key could potentially be used to impersonate. Read-only access reduces mutation risk, but an exposed key can still allow unauthorized disclosure of directory information.
 
 See the [Configuration Guide](configuration.md), [Google Directory API scope definitions](https://developers.google.com/workspace/admin/directory/v1/guides/authorizing), and [Google domain-wide delegation guidance](https://developers.google.com/identity/protocols/oauth2/service-account#delegatingauthority).
 
 ## 3. Credential protection
 
 The current implementation expects a service account JSON file in the local credentials directory. This is a user-managed key, not a keyless or short-lived identity provider. Google recommends avoiding service account keys when a supported alternative is available. If the organization prohibits key files, the application needs an approved authentication redesign; do not disable organizational restrictions to make the existing implementation work.
+
+Before initialization, the directory integration requires an explicitly configured same-domain delegated mailbox, with no hardcoded fallback. It reads one bounded credential snapshot from the expected project path, rejects detected unsafe links or nonordinary files, rejects ambiguous/invalid JSON and unexpected credential types, and restricts the token endpoint to Google's standard HTTPS OAuth endpoint. Only selected validated fields are handed to the authentication library; arbitrary credential metadata cannot select another endpoint, API universe or scope. The Google Auth SDK validates and parses the private key.
+
+The offline `--validate-config` diagnostic does not contact Google. Live diagnostics and console error paths omit credential contents, delegated and service-account identities, raw OAuth errors and HTTP response bodies. Malformed directory responses and repeated pagination tokens are rejected rather than accepted as complete verification. Unexpected SDK errors or externally enabled debug logging are outside this guarantee.
+
+These controls do not establish key provenance, authenticate the human operator, enforce filesystem ACLs, prevent concurrent path substitution, or confirm live authorization. A user-managed service-account key still requires an approved lifecycle and protected storage. A same-domain address check does not establish privilege; use a dedicated, authorized subject with the least required directory-reading privileges.
 
 ### Required handling practices
 
@@ -50,7 +56,7 @@ The current implementation expects a service account JSON file in the local cred
 - Do not paste the key or private key material into source code, environment templates, support tickets, chat, screenshots, or logs.
 - Do not duplicate the key into ordinary source backups, downloadable training archives, or shared folders.
 - Rotate or retire key material according to the approved credential lifecycle and promptly remove unnecessary delegation.
-- Review authorized client scopes, delegated user permissions, and service account keys periodically.
+- Review authorized client scopes, delegated user permissions, and service account keys periodically; configure the approved mailbox in the process environment before using live directory access.
 - Use separate approved credentials and fictional records for development or training if a live test integration is required.
 
 Check the expected file's existence without printing its contents:
@@ -87,6 +93,10 @@ Collect only the information needed for the approved onboarding workflow. The cu
 
 ## 5. Username verification and exception handling
 
+New onboarding input is validated before directory queries, audit authorization, or checklist creation. Single-line fields reject controls, invisible formatting characters, line separators, and values exceeding the local limits. Date input requires YYYY-MM-DD, and personal email receives a conventional mailbox syntax check. New direct history writes also validate the employee data and require the resolved email to belong to the configured domain and not use a reserved local part. Existing rows are not retroactively rewritten or validated by these changes.
+
+Username candidates retain the configured ASCII naming order, fit within the primary username's 64-character limit, and avoid the reserved names `abuse` and `postmaster`. See Google's [name guidelines for managed users and groups](https://knowledge.workspace.google.com/admin/users/name-guidelines-for-users-and-groups). An unsupported name or mailbox format requires an approved manual process; these validations do not establish the employee's legal identity, email ownership, authorization, or global account availability. They do not provide complete spreadsheet formula-injection protection for stored or exported records.
+
 The Directory API methods propagate unsuccessful requests rather than returning an apparently complete result from a failed page sequence. The console combines local reservations with the results of successful directory lookups.
 
 When a handled lookup fails, the console indicates incomplete verification. Proceeding with an unverified address requires explicit confirmation and an administrator name and reason. The application's later creation confirmation is separate.
@@ -122,20 +132,20 @@ Catalog policy, live directory membership, and actual employee access must be re
 
 ### Implemented controls
 
-The source writes structured JSON Lines events containing UTC timestamps, event types, employee email identifiers, and event details. Each append is flushed and synchronized using the operating system file synchronization call. Selected workflows require a saved audit authorization or decision event before proceeding.
+The source writes structured JSON Lines events containing UTC timestamps, event types, employee email identifiers, and event details. The audit writer validates JSONL syntax and object structure, rejects duplicate JSON object keys and nonstandard numeric literals, preserves the previous bytes, and adds one event by synchronized temporary-file replacement. It refuses to append to a damaged snapshot. This is logical append-only behavior, not an append-only filesystem or immutable audit service. Selected workflows require a saved audit authorization or decision event before proceeding.
 
-Creation auditing separates authorization from the event indicating record creation completed. Group decisions are written before their corresponding in-memory state is changed. Task-progress changes have a prior audit authorization, and approval restoration checks event structure, identity, and state transitions.
+Creation auditing assigns the permanent onboarding ID before authorization and includes it in the success or attempted failure outcome. A failed checklist or history operation identifies its stage; a failed outcome audit does not imply rollback. Group decisions are written before their corresponding in-memory state is changed. Task-progress and overall status changes have prior audit authorization and correlated outcome events (a failure event is attempted if state persistence fails). Status changes require a nonblank administrator name and reason, match the selected stable identity and unchanged record snapshot, reject malformed history schemas and invalid transitions, and require all current required tasks before completion. Completed and Cancelled records must be reopened or reactivated before checklist edits. Approval restoration checks event structure, identity, and state transitions.
 
-Group review reporting is rebuilt from local audit records rather than editing them. The regular audit viewer and export functions read recorded events and summaries without intentionally altering the audit source file.
+Group review reporting validates and replays a single local audit snapshot rather than editing it. Orphaned decision, completion, and reopening events, malformed identifiers or attribution, invalid counts, and decision metadata mismatches fail closed. Review writes revalidate the persisted state and its derived revision before appending; an in-memory draft cannot create orphaned decisions. The regular audit viewer and export functions read recorded events and summaries without intentionally altering the audit source file.
 
 ### Limitations
 
 - Audit records are stored in application-level append-style local files, not a cryptographically tamper-evident or write-once audit service.
-- There is no separate audit event for overall onboarding status changes in the current console.
-- A task-progress authorization event does not independently prove that persistence or the associated real-world provisioning action succeeded.
+- Status audit details contain the typed administrator name, reason, old and new statuses, permanent onboarding ID, and a correlation ID. These are not authenticated identities or proof of organizational authority.
+- A status or task authorization alone does not demonstrate persistence. A successful state write can precede an unsuccessful outcome audit, and even a recorded outcome does not independently verify actual provisioning or group review completion. Reconcile the history, task progress, and audit evidence before retrying.
 - Checklist creation, history writes, progress updates, and audit appends are not one atomic transaction. An authorized operation may partially succeed.
-- Group review restoration provides validation of local event structures and transitions, not proof that local files have never been altered.
-- Concurrent writer coordination, central authenticated operator identities, and automatic audit retention are not implemented.
+- Group review restoration validates local event structures, attribution, creation metadata, and transitions, not proof that local files have never been altered. The revision is a derived event count, not a cryptographic signature or a concurrency lock. The application does not query live group membership or authenticate the typed administrator.
+- Concurrent writer coordination, central authenticated operator identities, and automatic audit retention are not implemented. Each audit append reads and copies the previous log, requiring additional temporary disk space and work proportional to log size.
 
 If an operation fails after authorization, stop and inspect the affected history, progress, checklist, and audit records before retrying. Do not overwrite or manually edit events to resolve a restoration error. Preserve the original evidence, use the organization's recovery procedure, and document the incident through the approved operational process.
 
@@ -149,7 +159,13 @@ The group approval CSV export uses exclusive creation to avoid replacing an exis
 
 Spreadsheet applications can interpret untrusted CSV fields as formulas, and some transformations can defeat escaping. Treat CSV records as data, inspect and import them safely according to the organization's spreadsheet policy, and do not enable unexpected active content. Validate formula-safety handling across all exported CSV formats before broader deployment. See [OWASP guidance on CSV injection](https://community.owasp.org/attacks/CSV_Injection).
 
-Checklist filenames currently derive from employee first and last names and are not guarded by a comprehensive filename-containment validation routine. Name collisions can overwrite existing checklist output. Treat operator input and the output location as trusted administrative inputs in the existing deployment. Prioritize contained, collision-resistant filenames based on onboarding IDs and robust validation before wider operational use.
+Checklist filenames now use a fixed ASCII prefix and the full SHA-256 digest of the trimmed, nonblank permanent onboarding ID. Employee names, addresses, and raw ID characters do not become filename components. The creation workflow generates the ID once for both checklist and history; task regeneration uses the selected record's existing ID. This avoids ordinary name-based collisions, including repeat onboardings. The hash is not encryption or anonymization: checklist contents still contain employee information. Older name-based files are left in place. New creation refuses a checklist file already present for its ID, while deliberate regeneration can replace the selected record’s checklist.
+
+The writer checks the output directory and destination using non-following metadata lookup, rejects detected symbolic links and Windows reparse points, and rejects existing nonregular or multiply hard-linked destination files. It writes UTF-8 through a uniquely named temporary file in the destination directory, flushes and synchronizes it, closes it, and replaces the destination only after the write succeeds. Failed writes attempt to remove the temporary file and do not truncate an existing checklist.
+
+The history, task progress and audit stores have equivalent link-aware checks on the immediate parent and target, plus synchronized temporary-file replacement. History creation refuses duplicate or malformed columns, irregular rows and ambiguous existing IDs; legacy preparation and the new row are published together. Task progress validates all saved onboarding and task entries, not only the selected record; completion flags must be booleans, and present update timestamps must be offset-aware ISO dates. Existing entries without timestamps remain readable.
+
+Keep the data and output directories and their ancestors controlled by authorized operators. Run only one application writer at a time. These checks are not race-free protection against concurrent directory substitution, do not preserve or manage custom filesystem ACLs, and do not guarantee durability after power loss (parent-directory synchronization is not implemented) or a transaction across checklist, history, progress, and audit records. Restrict permissions on the containing directories and review replacement-file permissions under organizational policy. The report export and application log writers require their own review.
 
 ## 9. Secure workstation and operational procedures
 
@@ -161,7 +177,8 @@ Before entering live records, confirm with the organization's security owner tha
 - Do not run the application with unnecessary elevated operating-system permissions.
 - Verify identity and task outcomes through the authorized systems before recording completion or group approval.
 - Use fictional records in automated testing, documentation, and training.
-- Verify backup contents and recovery procedures through a controlled exercise. Preserve associated history, progress, audit, and report records consistently.
+- Use the [Backup and Recovery Guide](backup-recovery.md) to create a bounded, hash-verified snapshot of history, audit and task state with all writers stopped. Stage recovery only in a new isolated directory. The utility deliberately excludes credentials and all derived artifacts; preserve required historical reports, checklists, logs and secret material through separately authorized procedures.
+- Protect backups as sensitive plaintext. The utility neither encrypts nor authenticates the manifest, enforces ACLs, schedules retention, or guarantees multi-store consistency. Independently review provenance and perform an authorized recovery exercise before live adoption.
 - Follow the data owner's established retention and disposal schedules. Do not delete files simply to clear an operational error.
 
 The application does not require operating-system administrator privileges for its normal local console and file operations when its storage is properly accessible.
@@ -208,15 +225,15 @@ Report suspected vulnerabilities privately through the organization's approved s
 
 ## 12. Recommended security hardening roadmap
 
-The following are proposed improvements, not existing features or a claim that any actual compromise has occurred.
+The [Security Hardening Assessment](security-assessment.md) records the implemented controls through the security checkpoint, local validation, remaining risks and pending cross-platform CI. The following are proposed further improvements, not existing features or a claim that any actual compromise has occurred.
 
 | Priority | Improvement | Rationale |
 | --- | --- | --- |
 | High | Externalize and review organization-specific configuration and group catalog data. | Reduce unnecessary public disclosure and configuration inconsistency. |
-| High | Implement robust, contained, collision-resistant checklist and other output filenames, with link-aware write protections. | Avoid unintended file access and overwriting records for distinct onboardings. |
+| High | Extend remaining link-aware write protections to report exports and application log paths. | Reduce unintended file access and overwriting in remaining writers. |
 | High | Reassess delegated authentication and implement an approved keyless alternative where feasible. | Reduce stored private-key exposure and clarify credential lifecycle. |
-| High | Add authenticated operator identity, stronger authorization, and controlled status transitions. | Improve attribution, separation of duties, and prevent premature completion. |
-| High | Add explicit status-change auditing and auditable outcomes for task-state persistence. | Distinguish authorization from successful changes and real-world execution. |
+| High | Add authenticated operator identity and stronger authorization beyond typed attribution and local status rules. | Improve accountability and separation of duties. |
+| High | Extend correlated audit outcomes and reconciliation to remaining workflows; evaluate tamper-evident storage. | Improve recovery and accountability across separate stores. |
 | High | Introduce a durable transactional storage model or stronger coordinated local write and recovery controls. | Reduce partial-state incidents and concurrent-update risk. |
 | Medium | Centralize configurable storage paths and date handling; define retention and backup integration. | Improve consistent deployment and operational recovery. |
 | Medium | Validate formula-injection handling for all CSV exports and add dedicated security regression tests. | Reduce spreadsheet interpretation risk. |

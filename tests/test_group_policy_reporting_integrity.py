@@ -250,16 +250,24 @@ class TestGroupApprovalReportingIntegrity(TestCase):
     def test_non_object_audit_events_are_rejected(self):
         for event in (None, [], "invalid", 42):
             with self.subTest(event=event):
-                self.assert_malformed_event_rejected(
-                    event, "Invalid audit event structure"
-                )
+                self.path.write_text(json.dumps(event) + "\n", encoding="utf-8")
+                before = self.path.read_bytes()
+                with self.assertRaisesRegex(ValueError, "Audit events must be JSON objects"):
+                    generate_group_approval_report()
+                self.assertEqual(self.path.read_bytes(), before)
+                # The domain validator must independently reject nonobjects.
+                with patch(
+                    "src.group_approval_reporting.load_audit_events", return_value=[event],
+                ):
+                    with self.assertRaisesRegex(GroupApprovalError, "Invalid audit event structure"):
+                        generate_group_approval_report()
 
     def test_group_events_with_non_object_details_are_rejected(self):
         for details in (None, [], "invalid", 42):
             with self.subTest(details=details):
                 self.assert_malformed_event_rejected(
                     {"event_type": "group_review_created", "details": details},
-                    "Invalid group review audit event details",
+                    "Invalid group review creation audit event",
                 )
 
     def test_group_events_with_missing_or_invalid_ids_are_rejected(self):

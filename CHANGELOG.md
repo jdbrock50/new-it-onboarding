@@ -14,6 +14,8 @@ individual introduction dates have not been reconstructed.
 
 ### Added
 
+- Added an offline, versioned backup and recovery utility for the three authoritative local data stores. It verifies exact inventory, sizes and SHA-256 digests, creates new destinations exclusively, and stages recovery without replacing live records. Credentials, derived artifacts and unrelated files are excluded; encryption and retention remain operational responsibilities.
+
 - Comprehensive project documentation covering installation and upgrades,
   configuration, Google Workspace read-only authentication, console operation,
   security and privacy, application architecture, and troubleshooting.
@@ -49,6 +51,28 @@ individual introduction dates have not been reconstructed.
   and audit records.
 
 ### Fixed
+
+- Removed the hardcoded delegated Workspace user. Live credential initialization now requires an explicitly supplied same-domain `SHORE_GOOGLE_DELEGATED_ADMIN` process setting; identity generation, directory lookup and group catalog share one domain constant.
+- Added bounded, link-aware service-account JSON validation, duplicate-key rejection, approved token endpoint and universe checks, and allowlisted credential fields passed to Google Auth with unchanged read-only scopes. Added an offline configuration diagnostic and redacted expected credential, API, authentication and transport errors.
+- Rejected malformed directory response structures and repeated pagination tokens so incomplete queries cannot be reported as successful verification.
+
+
+- Added synchronized, link-aware atomic replacements for CSV history, task progress JSON and the logically append-only audit JSONL log. Creation publishes legacy schema preparation and the new row together; malformed snapshots and ambiguous existing IDs block creation.
+- Added whole-snapshot task progress validation, duplicate-key JSON rejection, preservation of existing audit bytes, and correlated creation failure outcomes. Per-file replacement does not provide a multi-store transaction or concurrency control.
+- Synchronized checklist temporary files before replacement and expanded failure-injection tests to verify original-file preservation and cleanup.
+
+
+- Hardened local group approval creation and audit replay with validated mailbox identifiers, bounded single-line attribution and reasons, strict counts, creation-snapshot group metadata, and rejection of orphaned or unsupported lifecycle events.
+- Required a current, previously audited review snapshot for decision, completion, and reopening writes. Reports now validate one audit snapshot; ambiguous onboarding IDs and missing restored employee identities block the console review workflow.
+
+- Enforced the local onboarding lifecycle, including deliberate reopening and reactivation, and blocked completion until current required checklist tasks are saved complete. Status changes require operator-entered administrator attribution and a reason, a unique permanent onboarding ID and unchanged selection, and audit authorization before history replacement.
+- Added correlated status and task change outcomes, explicit partial-success warnings, and guards against checklist writes on terminal or ambiguous records. Status history rewrites use a synchronized temporary CSV with replacement; the local data stores are still not a single transaction.
+
+- Added pre-directory and new-history-write validation for employee input, including single-line text controls, bounded field lengths, conventional personal email syntax, exact start-date format, additional programs, and supported devices. Existing history rows are not retroactively rewritten.
+- Fixed username generation for unusable name components and overlong candidates; preserved the base, middle-initial, and numeric collision ordering within the primary 64-character limit while skipping reserved Workspace usernames.
+
+- Hardened checklist filenames using a SHA-256 digest of the permanent onboarding ID so distinct records, including repeat onboardings, receive separate files. Checklist regeneration reuses the selected record's path and preserves older name-based files.
+- Added link-aware checks and temporary-file replacement to checklist writing, with regression tests for unsafe destinations, file preservation on failures, and identity continuity across creation and task updates.
 
 - Corrected Windows CI logging tests to compare existing log files by file
   identity rather than lexical path equality. Short and expanded Windows path
@@ -90,6 +114,8 @@ test failures.
 See [Testing and Coverage Assessment](docs/testing-coverage.md) for the full
 measurement, historical limitations, and reproduction procedure. These
 numbers describe the recorded milestone and are not a live CI status.
+
+The subsequent security-hardening implementation checkpoint `0693a71` was locally validated with 1,040 passing tests, 9 environment-dependent symbolic-link skips, 540 passing subtests, 100% statement coverage, and 99.98% combined coverage. Offline credential configuration and a fictional backup/recovery exercise also passed. The security branch requires separate CI and merge validation; see the [Security Hardening Assessment](docs/security-assessment.md).
 
 ### Established development functionality
 
