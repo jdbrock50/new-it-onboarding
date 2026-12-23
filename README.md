@@ -32,6 +32,7 @@ Start with this README for an overview and quick start. The following guides pro
 | [Application Architecture](docs/architecture.md) | Understand module responsibilities, data flows, persistence, workflow boundaries, and the architecture roadmap. |
 | [Troubleshooting Guide](docs/troubleshooting.md) | Diagnose setup, directory, data integrity, reporting, Git, testing, and CI issues and follow safe recovery procedures. |
 | [Backup and Recovery Guide](docs/backup-recovery.md) | Create and verify authoritative-record snapshots and stage isolated recovery. |
+| [Security Hardening Assessment](docs/security-assessment.md) | Review implemented security controls, measured evidence, remaining risks and pending CI validation. |
 | [Testing and Coverage Assessment](docs/testing-coverage.md) | Review the verified testing baseline, cross-platform CI results, remaining branch paths, and reproduction instructions. |
 | [CHANGELOG](CHANGELOG.md) | Track notable development changes, validation checkpoints, and future versioned releases. |
 
@@ -232,26 +233,26 @@ python -m pytest -q --cov=src --cov-branch --cov-report=term-missing --cov-repor
 
 Open `htmlcov/index.html` to inspect source coverage.
 
-### Verified testing baseline
+### Verified testing checkpoints
 
-The following checkpoint was verified locally after merging pull request #21 on December 21, 2026, at commit `a2f5615`:
+The security hardening implementation was validated locally on the development branch at commit `0693a71`, with the following results:
 
 | Metric | Result |
 | --- | ---: |
-| Passing tests | 893 |
+| Passing tests | 1,040 |
 | Failed tests | 0 |
-| Skipped tests | 2 |
-| Passing subtests (reported separately) | 225 |
+| Skipped tests | 9 |
+| Passing subtests (reported separately) | 540 |
 | Statement coverage | 100.00% |
-| Branch coverage | 99.48% |
-| Combined statement and branch coverage | 99.88% |
+| Branch coverage | 99.89% |
+| Combined statement and branch coverage | 99.98% |
 | CI minimum combined coverage | 99.00% |
 
-The two local skips involve symbolic links unavailable in the workstation environment. Four branch opportunities remain uncovered. Results can vary by platform and revision.
+All 3,119 measured statements and 915 of 916 branch opportunities were covered. The nine local skips involve symbolic links unavailable in the workstation environment. Offline credential configuration and a fictional backup/recovery CLI exercise also passed. These are local development results, not a production deployment approval.
 
-The merged change passed the four required GitHub Actions jobs (Ubuntu and Windows with Python 3.12 and 3.13). CI checks dependency consistency, Ruff linting, and the regression suite, enforces the 99% combined coverage threshold in every matrix job, and publishes XML and JSON coverage artifacts.
+The earlier production-readiness merge (PR #21, `a2f5615`) passed the four required GitHub Actions jobs (Ubuntu and Windows with Python 3.12 and 3.13), with 893 locally passing tests and 99.88% combined coverage. The security branch requires its own CI validation before merge. CI retains the 99% combined coverage gate and publishes XML and JSON coverage artifacts.
 
-See [Testing and Coverage Assessment](docs/testing-coverage.md) for the detailed historical baseline and reproduction instructions.
+See [Testing and Coverage Assessment](docs/testing-coverage.md) for the historical baseline and reproduction instructions and the [Security Hardening Assessment](docs/security-assessment.md) for controls and remaining limitations.
 
 ## Project structure
 
@@ -283,6 +284,7 @@ new-it-onboarding/
 | Checklist generation and progress | `src/onboarding.py`, `src/checklist.py`, `src/task_progress.py` |
 | History and operational dashboards | `src/history.py`, `src/progress_dashboard.py`, `src/overdue_alerts.py` |
 | Group rules and approval workflow | `src/group_catalog.py`, `src/group_recommendations.py`, `src/group_approval.py` |
+| Local persistence and backup/recovery | `src/local_storage.py`, `src/backup_recovery.py` |
 | Audit and export | `src/audit.py`, `src/audit_filters.py`, `src/audit_summary.py`, `src/audit_export.py` |
 | Reporting | `src/group_approval_reporting.py`, `src/report_inventory.py`, `src/reporting_dashboard.py`, `src/console_reporting_dashboard.py` |
 

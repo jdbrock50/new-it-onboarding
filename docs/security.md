@@ -225,7 +225,7 @@ Report suspected vulnerabilities privately through the organization's approved s
 
 ## 12. Recommended security hardening roadmap
 
-The following are proposed improvements, not existing features or a claim that any actual compromise has occurred.
+The [Security Hardening Assessment](security-assessment.md) records the implemented controls through the security checkpoint, local validation, remaining risks and pending cross-platform CI. The following are proposed further improvements, not existing features or a claim that any actual compromise has occurred.
 
 | Priority | Improvement | Rationale |
 | --- | --- | --- |

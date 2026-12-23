@@ -34,7 +34,7 @@ The diagram shows major runtime relationships and storage destinations; some con
 
 ## 2. Source module inventory
 
-The active source package contains 26 Python files, including its package initializer.
+The active source package contains 27 Python files, including its package initializer.
 
 | Module | Primary responsibility |
 | --- | --- |
@@ -48,6 +48,7 @@ The active source package contains 26 Python files, including its package initia
 | `src/google_workspace.py` | Delegated read-only Directory API client, user and group address discovery, and connection diagnostics. |
 | `src/history.py` | Validated CSV history snapshots, atomic creation and migration, UUID assignment, reserved usernames, status updates, and history queries. |
 | `src/local_storage.py` | Shared non-following file checks, duplicate-key JSON decoding, synchronized temporary-file writes, and replacement for local data stores. |
+| `src/backup_recovery.py` | Offline verified snapshots of the three authoritative data stores and isolated recovery staging. |
 | `src/onboarding.py` | Onboarding task dataclass and policy-driven task generation. |
 | `src/checklist.py` | Record-specific UTF-8 checklist generation with hashed onboarding IDs and link-aware temporary-file replacement. |
 | `src/task_progress.py` | Deterministic task IDs, stored completion state, atomic JSON replacement, and progress calculations. |

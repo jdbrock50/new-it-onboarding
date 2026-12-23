@@ -115,6 +115,8 @@ See [Testing and Coverage Assessment](docs/testing-coverage.md) for the full
 measurement, historical limitations, and reproduction procedure. These
 numbers describe the recorded milestone and are not a live CI status.
 
+The subsequent security-hardening implementation checkpoint `0693a71` was locally validated with 1,040 passing tests, 9 environment-dependent symbolic-link skips, 540 passing subtests, 100% statement coverage, and 99.98% combined coverage. Offline credential configuration and a fictional backup/recovery exercise also passed. The security branch requires separate CI and merge validation; see the [Security Hardening Assessment](docs/security-assessment.md).
+
 ### Established development functionality
 
 The following capabilities were already present by the production-readiness
