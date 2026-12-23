@@ -32,7 +32,7 @@ Start with this README for an overview and quick start. The following guides pro
 | [Application Architecture](docs/architecture.md) | Understand module responsibilities, data flows, persistence, workflow boundaries, and the architecture roadmap. |
 | [Troubleshooting Guide](docs/troubleshooting.md) | Diagnose setup, directory, data integrity, reporting, Git, testing, and CI issues and follow safe recovery procedures. |
 | [Backup and Recovery Guide](docs/backup-recovery.md) | Create and verify authoritative-record snapshots and stage isolated recovery. |
-| [Security Hardening Assessment](docs/security-assessment.md) | Review implemented security controls, measured evidence, remaining risks and pending CI validation. |
+| [Security Hardening Assessment](docs/security-assessment.md) | Review implemented security controls, measured evidence, remaining risks, cross-platform CI and post-merge verification. |
 | [Testing and Coverage Assessment](docs/testing-coverage.md) | Review the verified testing baseline, cross-platform CI results, remaining branch paths, and reproduction instructions. |
 | [CHANGELOG](CHANGELOG.md) | Track notable development changes, validation checkpoints, and future versioned releases. |
 
@@ -235,7 +235,7 @@ Open `htmlcov/index.html` to inspect source coverage.
 
 ### Verified testing checkpoints
 
-The security hardening implementation was validated locally on the development branch at commit `0693a71`, with the following results:
+The security hardening implementation was validated locally at commit `0693a71`. After [PR #23](https://github.com/jdbrock50/new-it-onboarding/pull/23) was merged on December 23, 2026, the same results were reproduced on `main` at commit `3343859`:
 
 | Metric | Result |
 | --- | ---: |
@@ -250,7 +250,7 @@ The security hardening implementation was validated locally on the development b
 
 All 3,119 measured statements and 915 of 916 branch opportunities were covered. The nine local skips involve symbolic links unavailable in the workstation environment. Offline credential configuration and a fictional backup/recovery CLI exercise also passed. These are local development results, not a production deployment approval.
 
-The earlier production-readiness merge (PR #21, `a2f5615`) passed the four required GitHub Actions jobs (Ubuntu and Windows with Python 3.12 and 3.13), with 893 locally passing tests and 99.88% combined coverage. The security branch requires its own CI validation before merge. CI retains the 99% combined coverage gate and publishes XML and JSON coverage artifacts.
+The earlier production-readiness merge (PR #21, `a2f5615`) passed the four required GitHub Actions jobs (Ubuntu and Windows with Python 3.12 and 3.13), with 893 locally passing tests and 99.88% combined coverage. The security-hardening PR #23 also passed all four matrix jobs at head `2a10870`, and all four coverage artifacts were available. CI retains the 99% combined coverage gate and publishes XML and JSON coverage artifacts.
 
 See [Testing and Coverage Assessment](docs/testing-coverage.md) for the historical baseline and reproduction instructions and the [Security Hardening Assessment](docs/security-assessment.md) for controls and remaining limitations.
 
