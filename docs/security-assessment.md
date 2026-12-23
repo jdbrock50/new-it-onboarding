@@ -2,10 +2,12 @@
 
 - **Project:** Shore IT Onboarding
 - **Assessment date:** December 23, 2026
-- **Development branch:** `feature/security-hardening`
+- **Development branch:** `feature/security-hardening` (merged)
 - **Starting revision:** `9fcfbea`
 - **Validated implementation checkpoint:** `0693a71f2a6ba6481d8f9fcd4d97f59b8fc8c3b3`
-- **Assessment status:** Local security regression and fictional backup/recovery exercise passed; security-branch cross-platform CI and merge validation pending.
+- **Validated PR head:** `2a10870f6b6de3b0ed78da9ce203971e4c8dec88`
+- **Merged main checkpoint:** `3343859278ab2c6e31c33ae82e5793f5a6ceca14`
+- **Assessment status:** Local security regression, fictional backup/recovery exercise, four CI matrix jobs and local post-merge validation passed. Production deployment remains subject to separate approval.
 
 ## 1. Scope and assurance boundary
 
@@ -132,7 +134,17 @@ not prove the absence of vulnerabilities or historical exposure.
 The existing workflow is intended to run on Ubuntu and Windows with Python
 3.12 and 3.13, using dependency consistency checks, Ruff, warnings-as-errors
 tests and at least 99% combined coverage. The recorded production-readiness
-PR #21 matrix passed; the security hardening branch needs its own validation.
+PR #21 matrix passed. The security-hardening [pull request #23](https://github.com/jdbrock50/new-it-onboarding/pull/23) separately passed all four jobs at its validated head, `2a10870`, and the [PR checks view](https://github.com/jdbrock50/new-it-onboarding/pull/23/checks) displayed four available coverage artifacts, two for Ubuntu and two for Windows.
+
+The PR was merged on December 23, 2026 at 14:13:09 UTC into `main`
+at `3343859`. The local main branch was fast-forwarded to the merge
+commit and the feature-branch head was verified as its ancestor. Dependency
+consistency and Ruff checks passed, and a post-merge regression with the
+same 99% combined coverage gate reproduced 1,040 passing tests, 9
+environment-dependent skips, 540 passing subtests, 3,119 covered
+statements, 915 of 916 covered branch opportunities and 99.98% combined
+coverage in 12.95 seconds. The merged local and remote feature branch
+references were removed, and the working tree was reported clean.
 
 | Acceptance item | Status at this assessment |
 | --- | --- |
@@ -141,21 +153,28 @@ PR #21 matrix passed; the security hardening branch needs its own validation.
 | Local offline credential configuration | Passed |
 | Fictional recovery CLI exercise | Passed |
 | Windows symbolic-link tests | Nine environmental skips visible |
-| Security-branch Ubuntu / Python 3.12 | Pending |
-| Security-branch Ubuntu / Python 3.13 | Pending |
-| Security-branch Windows / Python 3.12 | Pending |
-| Security-branch Windows / Python 3.13 | Pending |
-| PR review, coverage artifact verification and post-merge validation | Pending |
+| PR #23 Ubuntu / Python 3.12 | Passed |
+| PR #23 Ubuntu / Python 3.13 | Passed |
+| PR #23 Windows / Python 3.12 | Passed |
+| PR #23 Windows / Python 3.13 | Passed |
+| Coverage artifacts | Four available; individual report contents not independently inspected |
+| Merge and local post-merge validation | Passed |
 | Production deployment acceptance | Separate approval required |
 
-Review each matrix job, test skip reason and coverage artifact when CI
-completes. Do not remove link tests or reduce the coverage threshold just to
-make CI pass. Confirm the pull request contains only intended code, tests
-and documentation, and contains no live data or credential artifacts.
+CI job success and artifact availability were confirmed from the PR checks
+view; individual per-job coverage percentages and skip counts are not
+asserted because the artifact contents and detailed job logs were not
+independently inspected for this assessment. The local checkpoint JSON and
+XML reports were copied to `output/coverage-security-0693a71/`, compared
+with their source files using SHA-256 and verified as excluded from Git.
+Both historical coverage checkpoints were also confirmed present.
 
-After passing review, record the actual validated pull request head, CI run,
-merge revision and post-merge results in the assessment. Do not mark those
-items complete until the corresponding evidence exists.
+Continue reviewing each matrix job, platform-specific skip and coverage
+artifact on future changes. Do not reduce the threshold or remove link
+tests to obtain a passing result. Known protected paths were checked
+against the Git index and ignore rules; this is not a repository-wide
+secret or history scan. Keep production deployment and live authorization
+acceptance separate from this development closeout.
 
 ## 7. Future development boundary
 

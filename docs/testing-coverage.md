@@ -346,8 +346,24 @@ for the security and operational boundaries.
 
 Preserve the checkpoint JSON and XML separately from the historical reports,
 for example under `output/coverage-security-0693a71/`. Do not stage generated
-coverage reports. CI and merge validation for the security branch are pending
-as of this assessment, and must be recorded after review.
+coverage reports. The reports for `0693a71` were preserved in that directory,
+verified against the source files using SHA-256, and confirmed excluded from
+Git. Both prior historical checkpoints remained present.
+
+[PR #23](https://github.com/jdbrock50/new-it-onboarding/pull/23) passed
+all four matrix jobs at head `2a10870`, and the
+[PR checks view](https://github.com/jdbrock50/new-it-onboarding/pull/23/checks)
+reported four available coverage artifacts. Individual artifact contents and
+per-job skip counts were not independently inspected. The PR merged on
+December 23, 2026 into `main` at `3343859278ab2c6e31c33ae82e5793f5a6ceca14`.
+
+The post-merge local regression independently reproduced 1,040 passing
+tests, 9 symbolic-link-related skips, 540 passing subtests, no missing
+statements, one missing branch, and 99.98% combined coverage, in 12.95
+seconds. Dependency and Ruff checks also passed. The branch was synchronized
+and its merged feature references removed. These recorded results close the
+security hardening development milestone, not a production security audit
+or deployment authorization.
 
 ## Related documentation
 
