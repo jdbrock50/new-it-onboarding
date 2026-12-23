@@ -373,6 +373,8 @@ A status or task authorization event without a corresponding outcome requires re
 
 The application uses separate local files rather than a transactional database. Back up and recover related history, task progress, and audit files as a coherent set where feasible. Checklists and reports can be generated from some underlying state, but existing exports may also be required historical records and must follow retention policy.
 
+For an offline verified copy of the three authoritative records, follow the [Backup and Recovery Guide](backup-recovery.md). The utility refuses existing destinations, invalid manifests, unexpected files, unsafe links, changed digests, and oversized records. Do not repair a failed verification by editing its manifest or deleting unexpected evidence. Preserve the failed copy under approved procedures and investigate before selecting a trusted replacement. Staging never overwrites live data and is not a business-level consistency check.
+
 For any incident involving possible data loss or partial writes:
 
 1. Exit the affected application session and prevent additional writes.

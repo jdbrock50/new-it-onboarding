@@ -183,7 +183,7 @@ Before updating a live installation:
 
 1. Exit the application and make sure no other operator is writing to its data files.
 2. Identify and record the current Git revision and Python version.
-3. Use the organization's approved backup procedure to preserve `data/`, `output/`, `reports/`, and any logs needed for operational or audit retention. Store backups outside the repository in an access-controlled location.
+3. Use the [Backup and Recovery Guide](backup-recovery.md) to snapshot and verify the three authoritative data files on approved encrypted storage outside the repository. Separately preserve checklists, reports and logs required for operational or audit retention through approved procedures.
 4. Preserve authorized local configuration and credentials through the approved secrets and recovery process. Do not copy credentials into ordinary backups or share them with a development environment.
 5. Verify the backup and review any release or migration instructions associated with the target revision.
 

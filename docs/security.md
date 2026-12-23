@@ -177,7 +177,8 @@ Before entering live records, confirm with the organization's security owner tha
 - Do not run the application with unnecessary elevated operating-system permissions.
 - Verify identity and task outcomes through the authorized systems before recording completion or group approval.
 - Use fictional records in automated testing, documentation, and training.
-- Verify backup contents and recovery procedures through a controlled exercise. Preserve associated history, progress, audit, and report records consistently.
+- Use the [Backup and Recovery Guide](backup-recovery.md) to create a bounded, hash-verified snapshot of history, audit and task state with all writers stopped. Stage recovery only in a new isolated directory. The utility deliberately excludes credentials and all derived artifacts; preserve required historical reports, checklists, logs and secret material through separately authorized procedures.
+- Protect backups as sensitive plaintext. The utility neither encrypts nor authenticates the manifest, enforces ACLs, schedules retention, or guarantees multi-store consistency. Independently review provenance and perform an authorized recovery exercise before live adoption.
 - Follow the data owner's established retention and disposal schedules. Do not delete files simply to clear an operational error.
 
 The application does not require operating-system administrator privileges for its normal local console and file operations when its storage is properly accessible.

@@ -31,6 +31,7 @@ Start with this README for an overview and quick start. The following guides pro
 | [Security and Privacy Guide](docs/security.md) | Understand security controls, credential and employee-data handling, operational limitations, and deployment acceptance checks. |
 | [Application Architecture](docs/architecture.md) | Understand module responsibilities, data flows, persistence, workflow boundaries, and the architecture roadmap. |
 | [Troubleshooting Guide](docs/troubleshooting.md) | Diagnose setup, directory, data integrity, reporting, Git, testing, and CI issues and follow safe recovery procedures. |
+| [Backup and Recovery Guide](docs/backup-recovery.md) | Create and verify authoritative-record snapshots and stage isolated recovery. |
 | [Testing and Coverage Assessment](docs/testing-coverage.md) | Review the verified testing baseline, cross-platform CI results, remaining branch paths, and reproduction instructions. |
 | [CHANGELOG](CHANGELOG.md) | Track notable development changes, validation checkpoints, and future versioned releases. |
 
@@ -188,6 +189,8 @@ When a directory lookup fails, the proposed username is not fully verified. The 
 | `credentials/` | Locally managed authentication material; exclude this directory from version control. |
 
 These files are not sample data. When live records are used, they can contain personally identifiable and organization-sensitive information. Keep them locally protected and back them up according to the organization's approved retention and recovery practices.
+
+The offline backup utility creates hash-verified, bounded snapshots of the three authoritative data files and stages recovery into a new directory without replacing live records. It does not encrypt backups or include credentials, generated reports, checklists, or logs; use approved storage and separate retention procedures. See the [Backup and Recovery Guide](docs/backup-recovery.md).
 
 The reporting dashboard discovers existing supported CSV report files and displays metadata such as category, generated date, and file size. It does not regenerate, edit, or delete existing reports.
 

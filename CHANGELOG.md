@@ -14,6 +14,8 @@ individual introduction dates have not been reconstructed.
 
 ### Added
 
+- Added an offline, versioned backup and recovery utility for the three authoritative local data stores. It verifies exact inventory, sizes and SHA-256 digests, creates new destinations exclusively, and stages recovery without replacing live records. Credentials, derived artifacts and unrelated files are excluded; encryption and retention remain operational responsibilities.
+
 - Comprehensive project documentation covering installation and upgrades,
   configuration, Google Workspace read-only authentication, console operation,
   security and privacy, application architecture, and troubleshooting.
